@@ -43,8 +43,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       case 'primary':
       default:
         return {
-          iconBg: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-          btnBg: 'bg-emerald-700 hover:bg-emerald-800 focus:ring-emerald-500 text-white',
+          iconBg: 'bg-[#EEF4FB] text-[#1D4E89] border-[#C7D8EC]',
+          btnBg: 'bg-[#1D4E89] hover:bg-[#163C6B] focus:ring-[#1D4E89] text-white',
           Icon: RotateCcw,
         };
     }

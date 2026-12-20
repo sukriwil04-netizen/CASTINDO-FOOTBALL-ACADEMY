@@ -20,6 +20,7 @@ import { PlayerRegistration } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { calculateAgeGroup } from '../../utils/ageGroup.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface RegistrationDetailModalProps {
   registration: PlayerRegistration | null;
@@ -100,14 +101,14 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
       await approveRegistration(registration.id, {
         teamId: targetTeamId,
         adminNotes: adminNotes.trim() || 'Terverifikasi memenuhi kriteria kelompok usia akademi CFA',
-        reviewerName: currentUser?.name || 'Mohammad Wildan Kemal Pasha',
+        reviewerName: currentUser?.name || 'Administrator CFA',
         overrideDuplicate: true,
       });
       setActiveAction('none');
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal menyetujui pendaftaran.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal menyetujui pendaftaran.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -129,7 +130,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal menolak pendaftaran.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal menolak pendaftaran.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -151,7 +152,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal mengirim permintaan perbaikan.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal mengirim permintaan perbaikan.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -168,7 +169,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
       setActiveAction('none');
       onSuccess?.();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal menyimpan perubahan.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal menyimpan perubahan.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -178,7 +179,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
     switch (registration.status) {
       case 'approved':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC]">
             <CheckCircle className="w-3.5 h-3.5" />
             Disetujui
           </span>
@@ -212,14 +213,14 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden my-6">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-emerald-900 via-emerald-850 to-green-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0F2744] via-[#15365E] to-[#1D4E89] text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-emerald-200">
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#DCE8F8]">
               <Shield className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-medium text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded">
+                <span className="text-xs font-mono font-medium text-[#BFDBFE] bg-[#0F2744]/60 px-2 py-0.5 rounded">
                   {registration.registrationNumber}
                 </span>
                 {statusBadge()}
@@ -231,7 +232,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-200 hover:text-white rounded-lg hover:bg-white/10 transition"
+            className="p-1.5 text-[#DCE8F8] hover:text-white rounded-lg hover:bg-white/10 transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -270,13 +271,13 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
 
           {/* Approved Info Banner */}
           {registration.status === 'approved' && registration.approvedPlayerId && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-3">
-              <CheckCircle className="w-5 h-5 shrink-0 text-emerald-600" />
+            <div className="p-4 rounded-xl bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-sm flex items-center gap-3">
+              <CheckCircle className="w-5 h-5 shrink-0 text-[#1D4E89]" />
               <div>
                 <p className="font-semibold">Telah Disetujui & Masuk Database Utama</p>
-                <p className="text-xs text-emerald-700">
+                <p className="text-xs text-[#1D4E89]">
                   Player ID Resmi:{' '}
-                  <span className="font-mono font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded">
+                  <span className="font-mono font-bold text-[#0F2744] bg-[#EEF4FB] px-2 py-0.5 rounded">
                     {registration.approvedPlayerId}
                   </span>{' '}
                   • Ditinjau oleh {registration.reviewerName || 'Staf Admin'} pada{' '}
@@ -288,40 +289,40 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
 
           {/* Action Panels */}
           {activeAction === 'approve' && (
-            <div className="p-5 rounded-2xl bg-emerald-50/80 border-2 border-emerald-300 space-y-4 animate-in fade-in">
-              <div className="flex items-center justify-between border-b border-emerald-200 pb-3">
-                <h3 className="font-bold text-emerald-950 flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-emerald-600" />
+            <div className="p-5 rounded-2xl bg-[#EEF4FB]/80 border-2 border-[#C7D8EC] space-y-4 animate-in fade-in">
+              <div className="flex items-center justify-between border-b border-[#C7D8EC] pb-3">
+                <h3 className="font-bold text-[#0F2744] flex items-center gap-2">
+                  <CheckCircle className="w-5 h-5 text-[#1D4E89]" />
                   Formulir Persetujuan & Penempatan Tim
                 </h3>
                 <button
                   type="button"
                   onClick={() => setActiveAction('none')}
-                  className="text-xs text-emerald-700 hover:underline"
+                  className="text-xs text-[#1D4E89] hover:underline"
                 >
                   Batal
                 </button>
               </div>
 
               {/* Criteria Verified Notice */}
-              <div className="p-3 bg-emerald-100/90 rounded-xl border border-emerald-300 text-xs text-emerald-950 flex items-start gap-2.5">
-                <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <div className="p-3 bg-[#EEF4FB]/90 rounded-xl border border-[#C7D8EC] text-xs text-[#0F2744] flex items-start gap-2.5">
+                <CheckCircle className="w-4 h-4 text-[#1D4E89] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold text-emerald-900">Pemain Memenuhi Kriteria Akademi:</p>
-                  <p className="text-emerald-800 mt-0.5">
+                  <p className="font-bold text-[#0F2744]">Pemain Memenuhi Kriteria Akademi:</p>
+                  <p className="text-[#0F2744] mt-0.5">
                     Data usia ({registration.birthYear}), posisi utama ({registration.primaryPosition}), dan identitas atlet telah divalidasi resmi oleh Administrator CFA.
                   </p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-emerald-900 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-[#0F2744] uppercase tracking-wider mb-1.5">
                   Tentukan Tim Penempatan Pemain *
                 </label>
                 <select
                   value={selectedTeamId}
                   onChange={(e) => setSelectedTeamId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-emerald-300 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#C7D8EC] rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-[#1D4E89]"
                 >
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -329,13 +330,13 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-emerald-700 mt-1">
+                <p className="text-xs text-[#1D4E89] mt-1">
                   Pemain akan langsung terhubung ke jadwal sesi latihan, presensi kehadiran, training load, dan evaluasi tim yang dipilih.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-emerald-900 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-[#0F2744] uppercase tracking-wider mb-1.5">
                   Catatan Verifikasi / Pesan Pelatih (Opsional)
                 </label>
                 <textarea
@@ -343,7 +344,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   placeholder="Contoh: Terverifikasi memenuhi kriteria kelompok usia Tim B, direkomendasikan latihan perdana hari Kamis."
-                  className="w-full px-3.5 py-2.5 bg-white border border-emerald-300 rounded-xl text-sm text-gray-800 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#C7D8EC] rounded-xl text-sm text-gray-800 focus:ring-2 focus:ring-[#1D4E89]"
                 />
               </div>
 
@@ -359,7 +360,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleApprove}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
+                  className="px-5 py-2.5 bg-[#1D4E89] hover:bg-[#1D4E89] disabled:opacity-50 text-white text-sm font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
                 >
                   {isSubmitting ? (
                     <>
@@ -483,7 +484,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
             <div className="space-y-4 border rounded-2xl p-4 bg-gray-50 border-gray-200">
               <div className="flex items-center justify-between border-b pb-2">
                 <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                  <Edit3 className="w-4 h-4 text-emerald-600" />
+                  <Edit3 className="w-4 h-4 text-[#1D4E89]" />
                   Koreksi Data Pengajuan (Kewenangan Staf)
                 </h3>
                 <button
@@ -614,7 +615,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSaveEdit}
-                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-1.5 bg-[#1D4E89] hover:bg-[#1D4E89] text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
                   {isSubmitting ? 'Menyimpan...' : 'Simpan Koreksi'}
@@ -627,13 +628,13 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Bagian A: Identitas Pemain */}
             <div className="bg-gray-50/80 rounded-2xl p-4 border border-gray-200/80 space-y-3">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs uppercase tracking-wider pb-2 border-b border-gray-200">
-                <User className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-[#0F2744] font-bold text-xs uppercase tracking-wider pb-2 border-b border-gray-200">
+                <User className="w-4 h-4 text-[#1D4E89]" />
                 A. Identitas Pemain
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 text-lg font-bold overflow-hidden shrink-0">
+                <div className="w-14 h-14 rounded-2xl bg-[#EEF4FB] border border-[#C7D8EC] flex items-center justify-center text-[#0F2744] text-lg font-bold overflow-hidden shrink-0">
                   {registration.photoUrl ? (
                     <img src={registration.photoUrl} alt={registration.fullName} className="w-full h-full object-cover" />
                   ) : (
@@ -683,15 +684,15 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
 
             {/* Bagian B: Informasi Sepak Bola */}
             <div className="bg-gray-50/80 rounded-2xl p-4 border border-gray-200/80 space-y-3">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs uppercase tracking-wider pb-2 border-b border-gray-200">
-                <Activity className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-[#0F2744] font-bold text-xs uppercase tracking-wider pb-2 border-b border-gray-200">
+                <Activity className="w-4 h-4 text-[#1D4E89]" />
                 B. Informasi Sepak Bola
               </div>
 
               <div className="space-y-2 text-xs text-gray-600">
                 <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-gray-200/60">
                   <span className="text-gray-500">Posisi Utama:</span>
-                  <span className="font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
+                  <span className="font-bold text-[#0F2744] bg-[#EEF4FB] px-2 py-0.5 rounded-lg border border-[#C7D8EC]">
                     {registration.primaryPosition}
                   </span>
                 </div>
@@ -723,8 +724,8 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
 
           {/* Bagian C: Informasi Tambahan & Catatan */}
           <div className="bg-gray-50/80 rounded-2xl p-4 border border-gray-200/80 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs uppercase tracking-wider pb-1 border-b border-gray-200">
-              <Award className="w-4 h-4 text-emerald-600" />
+            <div className="flex items-center gap-2 text-[#0F2744] font-bold text-xs uppercase tracking-wider pb-1 border-b border-gray-200">
+              <Award className="w-4 h-4 text-[#1D4E89]" />
               C. Keterangan Tambahan & Riwayat
             </div>
             <p className="text-xs text-gray-700 whitespace-pre-wrap">
@@ -788,7 +789,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   <button
                     type="button"
                     onClick={() => setActiveAction('approve')}
-                    className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md transition flex items-center gap-1.5"
+                    className="px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#1D4E89] rounded-xl shadow-md transition flex items-center gap-1.5"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
                     Setujui & Buat Profil Pemain

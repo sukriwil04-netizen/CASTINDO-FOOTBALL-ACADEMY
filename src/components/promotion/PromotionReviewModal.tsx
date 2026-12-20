@@ -145,7 +145,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
     <div className="p-2.5 bg-gray-50 rounded-lg border border-gray-200 space-y-1.5 text-xs">
       <div className="flex justify-between items-center">
         <span className="font-bold text-gray-800">{label}</span>
-        <span className="text-[11px] font-black text-emerald-800">{value}/4</span>
+        <span className="text-[11px] font-black text-[#0F2744]">{value}/4</span>
       </div>
       <div className="grid grid-cols-4 gap-1">
         {([1, 2, 3, 4] as const).map((num) => (
@@ -155,8 +155,8 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
             onClick={() => setter(num)}
             className={`py-1 rounded font-bold text-xs transition-colors ${
               value === num
-                ? 'bg-emerald-700 text-white shadow-2xs'
-                : 'bg-white text-gray-700 border border-gray-200 hover:bg-emerald-50'
+                ? 'bg-[#1D4E89] text-white shadow-2xs'
+                : 'bg-white text-gray-700 border border-gray-200 hover:bg-[#EEF4FB]'
             }`}
           >
             {num}
@@ -221,19 +221,19 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Award className="w-5 h-5 text-emerald-400" />
+            <Award className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? 'Edit Evaluasi Kesiapan Promosi' : 'Formulir Evaluasi Kesiapan Promosi Tim A'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Keputusan Berbasis Staf Pelatih & Bukti Nyata Pertandingan
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800">
+          <button onClick={onClose} className="p-1 rounded-lg text-[#DCE8F8] hover:bg-[#0F2744]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -261,7 +261,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
               <select
                 value={playerId}
                 onChange={(e) => setPlayerId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
                 {activePlayers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -278,7 +278,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                 required
                 value={reviewDate}
                 onChange={(e) => setReviewDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -288,7 +288,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                 type="date"
                 value={nextReviewDate}
                 onChange={(e) => setNextReviewDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -301,13 +301,13 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
               placeholder="Contoh: Coach Rian Pratama, Coach Doni Saputra, Head of Academy"
               value={coachesInput}
               onChange={(e) => setCoachesInput(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
           {/* 7 Core Dimensions */}
           <div className="space-y-2 pt-2 border-t border-gray-100">
-            <h4 className="font-bold uppercase tracking-wider text-emerald-900 text-xs">
+            <h4 className="font-bold uppercase tracking-wider text-[#0F2744] text-xs">
               7 Dimensi Kesiapan Mengikuti Tuntutan Tim A (1: Perlu Dukungan s/d 4: Konsisten/Adaptif)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -333,13 +333,13 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                 placeholder="Contoh: Pemain menunjukkan ketenangan saat di-pressing dua pemain; kecepatan transisi kembali ke formasi sangat cepat..."
                 value={observedEvidence}
                 onChange={(e) => setObservedEvidence(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-emerald-900 mb-1">
+                <label className="block font-semibold text-[#0F2744] mb-1">
                   Kekuatan Utama Pemain
                 </label>
                 <textarea
@@ -347,7 +347,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                   placeholder="Contoh: Daya juang tinggi, operan tajam, komunikasi positif..."
                   value={playerStrengths}
                   onChange={(e) => setPlayerStrengths(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -360,20 +360,20 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                   placeholder="Contoh: Ketenangan clearance di kotak penalti, stamina di 10 menit akhir..."
                   value={developmentNeeds}
                   onChange={(e) => setDevelopmentNeeds(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
             </div>
 
             {/* Decision Recommendation */}
-            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 space-y-2">
-              <label className="block font-bold text-emerald-950 uppercase tracking-wider text-xs">
+            <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC] space-y-2">
+              <label className="block font-bold text-[#0F2744] uppercase tracking-wider text-xs">
                 Rekomendasi Staf Pelatih *
               </label>
               <select
                 value={recommendation}
                 onChange={(e) => setRecommendation(e.target.value as PromotionRecommendation)}
-                className="w-full px-3 py-2 text-xs font-black text-emerald-950 bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs font-black text-[#0F2744] bg-white border border-[#C7D8EC] rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               >
                 {RECOMMENDATIONS.map((rec) => (
                   <option key={rec} value={rec}>
@@ -393,7 +393,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
                 placeholder="Contoh: Mengikuti sesi observasi gabungan dengan Tim A selama 2 pekan (Senin & Rabu) didampingi Head Coach Tim B..."
                 value={followUpPlan}
                 onChange={(e) => setFollowUpPlan(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -409,7 +409,7 @@ export const PromotionReviewModal: React.FC<PromotionReviewModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg font-bold hover:bg-[#0F2744] shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Keputusan Evaluasi'}</span>

@@ -100,6 +100,9 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
   const [improvementFocus, setImprovementFocus] = useState<string>(
     evaluationToEdit?.improvementFocus || ''
   );
+  const [publishedToParents, setPublishedToParents] = useState<boolean>(
+    evaluationToEdit?.publishedToParents ?? false
+  );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +133,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
         setObservedEvidence(evaluationToEdit.observedEvidence || '');
         setStrengths(evaluationToEdit.strengths || '');
         setImprovementFocus(evaluationToEdit.improvementFocus || '');
+        setPublishedToParents(evaluationToEdit.publishedToParents ?? false);
       } else {
         setPlayerId(defaultPlayerId || activePlayers[0]?.id || '');
         setDate(new Date().toISOString().split('T')[0]);
@@ -153,6 +157,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
         setObservedEvidence('');
         setStrengths('');
         setImprovementFocus('');
+        setPublishedToParents(false); // Default to Draft Internal
       }
       setError(null);
     }
@@ -168,7 +173,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
     <div className="p-2.5 bg-gray-50 rounded-lg border border-gray-200 space-y-1.5 text-xs">
       <div className="flex justify-between items-center">
         <span className="font-bold text-gray-800">{label}</span>
-        <span className="text-[11px] font-semibold text-emerald-800">
+        <span className="text-[11px] font-semibold text-[#0F2744]">
           {currentVal !== null ? `Skor: ${currentVal}/4` : 'Belum Dinilai'}
         </span>
       </div>
@@ -182,8 +187,8 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
               onClick={() => setter(score)}
               className={`flex-1 py-1 rounded text-center font-bold text-xs transition-colors ${
                 isSelected
-                  ? 'bg-emerald-700 text-white shadow-2xs'
-                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-emerald-50'
+                  ? 'bg-[#1D4E89] text-white shadow-2xs'
+                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-[#EEF4FB]'
               }`}
             >
               {score}
@@ -245,6 +250,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
           observedEvidence: observedEvidence.trim(),
           strengths: strengths.trim(),
           improvementFocus: improvementFocus.trim(),
+          publishedToParents,
         },
         evaluationToEdit?.id
       );
@@ -262,25 +268,25 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Target className="w-5 h-5 text-emerald-400" />
+            <Target className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? 'Edit Evaluasi Teknik & Taktik' : 'Catat Observasi Teknik & Taktik'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Skala Perkembangan 1–4 Berbasis Bukti Nyata Permainan
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800">
+          <button onClick={onClose} className="p-1 rounded-lg text-[#DCE8F8] hover:bg-[#0F2744]">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Rubric Guide Banner */}
-        <div className="px-6 py-2 bg-emerald-50/80 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-900">
+        <div className="px-6 py-2 bg-[#EEF4FB]/80 border-b border-[#C7D8EC] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#0F2744]">
           <span><strong>1</strong>: Memerlukan banyak dukungan</span>
           <span><strong>2</strong>: Mulai berkembang</span>
           <span><strong>3</strong>: Cukup konsisten</span>
@@ -302,7 +308,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
               <select
                 value={playerId}
                 onChange={(e) => setPlayerId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
                 {activePlayers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -319,7 +325,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -328,7 +334,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
               <select
                 value={context}
                 onChange={(e) => setContext(e.target.value as any)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               >
                 <option value="Pertandingan 7v7">Pertandingan 7v7</option>
                 <option value="Internal Game">Internal Game</option>
@@ -344,13 +350,13 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
               required
               value={evaluatorName}
               onChange={(e) => setEvaluatorName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
           {/* Aspek Teknik */}
           <div className="space-y-2 pt-2 border-t border-gray-100">
-            <h4 className="font-bold uppercase tracking-wider text-emerald-900 text-xs">
+            <h4 className="font-bold uppercase tracking-wider text-[#0F2744] text-xs">
               A. Aspek Teknik (Keterampilan Bola)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -366,7 +372,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
 
           {/* Aspek Taktik */}
           <div className="space-y-2 pt-2 border-t border-gray-100">
-            <h4 className="font-bold uppercase tracking-wider text-emerald-900 text-xs">
+            <h4 className="font-bold uppercase tracking-wider text-[#0F2744] text-xs">
               B. Aspek Taktik & Pemahaman Situasi 7v7
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -393,13 +399,13 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
                 placeholder="Contoh: Terlihat 3 kali melakukan cut-back passing setelah melewati bek sayap lawan; orientasi tubuh terbuka menerima bola dari kiper..."
                 value={observedEvidence}
                 onChange={(e) => setObservedEvidence(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-emerald-900 mb-1">
+                <label className="block font-semibold text-[#0F2744] mb-1">
                   Kekuatan Pemain yang Teramati
                 </label>
                 <textarea
@@ -407,7 +413,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
                   placeholder="Contoh: Kecepatan tinggi saat membawa bola, berani mengambil risiko menyerang..."
                   value={strengths}
                   onChange={(e) => setStrengths(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -420,10 +426,30 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
                   placeholder="Contoh: Kebiasaan menoleh leher (scanning) sebelum menerima bola dan operan kaki kiri..."
                   value={improvementFocus}
                   onChange={(e) => setImprovementFocus(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
             </div>
+          </div>
+
+          {/* Publication to Parents Toggle */}
+          <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC]">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={publishedToParents}
+                onChange={(e) => setPublishedToParents(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#1D4E89] focus:ring-[#1D4E89]"
+              />
+              <div className="text-xs">
+                <span className="font-bold text-[#0F2744] block">
+                  Publikasikan Evaluasi ke Portal Orang Tua / Wali Murid
+                </span>
+                <span className="text-gray-600 leading-relaxed block">
+                  Jika tidak dicentang, evaluasi ini disimpan sebagai draft internal pelatih dan belum terlihat di Portal Wali.
+                </span>
+              </div>
+            </label>
           </div>
 
           <div className="pt-3 border-t border-gray-200 flex justify-end space-x-2">
@@ -437,7 +463,7 @@ export const EvaluationFormModal: React.FC<EvaluationFormModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg font-bold hover:bg-[#0F2744] shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Catatan Observasi'}</span>

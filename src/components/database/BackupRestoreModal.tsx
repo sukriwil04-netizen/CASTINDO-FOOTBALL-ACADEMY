@@ -14,6 +14,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useData } from '../../context/DataContext.tsx';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface BackupRestoreModalProps {
   isOpen: boolean;
@@ -114,8 +115,11 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const link = document.createElement('a');
     link.href = url;
     link.download = `castindo_cfa_backup_${new Date().toISOString().split('T')[0]}.json`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   const handleExecuteRestore = async () => {
@@ -136,7 +140,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     } catch (err: any) {
       setResultMsg({
         type: 'error',
-        message: err.message || 'Gagal memulihkan berkas cadangan ke server.',
+        message: formatUserErrorMessage(err, 'Gagal memulihkan berkas cadangan ke server.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -147,21 +151,21 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between border-b border-emerald-800">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between border-b border-[#1C3D63]">
           <div className="flex items-center space-x-2.5">
-            <div className="p-2 bg-emerald-800 rounded-lg">
-              <Database className="w-5 h-5 text-emerald-300" />
+            <div className="p-2 bg-[#0F2744] rounded-lg">
+              <Database className="w-5 h-5 text-[#BFDBFE]" />
             </div>
             <div>
               <h3 className="font-bold text-base">Memasukkan & Memulihkan Cadangan Data (Backup)</h3>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Unggah berkas JSON cadangan untuk memulihkan seluruh database akademi
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-200 hover:text-white hover:bg-emerald-800 rounded-lg transition-colors"
+            className="p-1.5 text-[#DCE8F8] hover:text-white hover:bg-[#0F2744] rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -174,12 +178,12 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             <div
               className={`p-3.5 rounded-xl border flex items-center gap-2.5 font-bold ${
                 resultMsg.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  ? 'bg-[#EEF4FB] border-[#C7D8EC] text-[#0F2744]'
                   : 'bg-rose-50 border-rose-300 text-rose-900'
               }`}
             >
               {resultMsg.type === 'success' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-[#1D4E89] shrink-0" />
               ) : (
                 <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
               )}
@@ -199,7 +203,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               onClick={handleDownloadCurrentBackup}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white hover:bg-gray-100 text-gray-800 rounded-lg font-semibold border border-gray-300 transition-colors shadow-2xs"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-700" />
+              <Download className="w-3.5 h-3.5 text-[#1D4E89]" />
               <span>Unduh Cadangan (.JSON)</span>
             </button>
           </div>
@@ -213,7 +217,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                 onClick={() => setActiveTab('upload')}
                 className={`py-2 px-4 font-bold border-b-2 text-xs transition-colors ${
                   activeTab === 'upload'
-                    ? 'border-emerald-700 text-emerald-800'
+                    ? 'border-[#1D4E89] text-[#0F2744]'
                     : 'border-transparent text-gray-500 hover:text-gray-700'
                 }`}
               >
@@ -224,7 +228,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                 onClick={() => setActiveTab('paste')}
                 className={`py-2 px-4 font-bold border-b-2 text-xs transition-colors ${
                   activeTab === 'paste'
-                    ? 'border-emerald-700 text-emerald-800'
+                    ? 'border-[#1D4E89] text-[#0F2744]'
                     : 'border-transparent text-gray-500 hover:text-gray-700'
                 }`}
               >
@@ -235,7 +239,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             {activeTab === 'upload' ? (
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-gray-300 hover:border-emerald-500 bg-gray-50/60 hover:bg-emerald-50/30 rounded-xl p-6 text-center cursor-pointer transition-all"
+                className="border-2 border-dashed border-gray-300 hover:border-[#2B6CB0] bg-gray-50/60 hover:bg-[#EEF4FB]/30 rounded-xl p-6 text-center cursor-pointer transition-all"
               >
                 <input
                   type="file"
@@ -244,7 +248,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   accept=".json,application/json"
                   className="hidden"
                 />
-                <Upload className="w-8 h-8 text-emerald-700 mx-auto mb-2" />
+                <Upload className="w-8 h-8 text-[#1D4E89] mx-auto mb-2" />
                 <span className="font-bold text-gray-900 block text-sm">
                   {selectedFile ? selectedFile.name : 'Klik untuk memilih berkas cadangan .JSON'}
                 </span>
@@ -261,7 +265,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   value={pastedJson}
                   onChange={(e) => handlePasteChange(e.target.value)}
                   placeholder="Tempelkan seluruh kode JSON database cadangan di sini (misal: { &quot;players&quot;: [...], ... })"
-                  className="w-full p-3 font-mono text-[11px] border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full p-3 font-mono text-[11px] border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
             )}
@@ -277,58 +281,58 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
           {/* Validated Backup Preview Summary */}
           {parsedData && (
-            <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-3">
+            <div className="p-4 bg-[#EEF4FB]/70 rounded-xl border border-[#C7D8EC] space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-emerald-900 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span className="font-bold text-[#0F2744] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#1D4E89]" />
                   Berkas Cadangan Terverifikasi Valid
                 </span>
                 {parsedData.meta?.lastUpdated && (
-                  <span className="text-[10px] text-emerald-700 font-mono">
+                  <span className="text-[10px] text-[#1D4E89] font-mono">
                     Waktu Backup: {new Date(parsedData.meta.lastUpdated).toLocaleString('id-ID')}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                <div className="bg-white p-2.5 rounded-lg border border-emerald-100 text-center">
+                <div className="bg-white p-2.5 rounded-lg border border-[#C7D8EC] text-center">
                   <span className="text-[10px] text-gray-500 block uppercase font-bold">Pemain</span>
-                  <span className="text-base font-black text-emerald-800">
+                  <span className="text-base font-black text-[#0F2744]">
                     {(parsedData.players || []).length}
                   </span>
                 </div>
-                <div className="bg-white p-2.5 rounded-lg border border-emerald-100 text-center">
+                <div className="bg-white p-2.5 rounded-lg border border-[#C7D8EC] text-center">
                   <span className="text-[10px] text-gray-500 block uppercase font-bold">Pendaftaran</span>
-                  <span className="text-base font-black text-emerald-800">
+                  <span className="text-base font-black text-[#0F2744]">
                     {(parsedData.playerRegistrations || []).length}
                   </span>
                 </div>
-                <div className="bg-white p-2.5 rounded-lg border border-emerald-100 text-center">
+                <div className="bg-white p-2.5 rounded-lg border border-[#C7D8EC] text-center">
                   <span className="text-[10px] text-gray-500 block uppercase font-bold">Sesi Latihan</span>
-                  <span className="text-base font-black text-emerald-800">
+                  <span className="text-base font-black text-[#0F2744]">
                     {(parsedData.trainingSessions || []).length}
                   </span>
                 </div>
-                <div className="bg-white p-2.5 rounded-lg border border-emerald-100 text-center">
+                <div className="bg-white p-2.5 rounded-lg border border-[#C7D8EC] text-center">
                   <span className="text-[10px] text-gray-500 block uppercase font-bold">Akun Pengguna</span>
-                  <span className="text-base font-black text-emerald-800">
+                  <span className="text-base font-black text-[#0F2744]">
                     {(parsedData.users || []).length}
                   </span>
                 </div>
               </div>
 
               {/* Restore Mode Selection */}
-              <div className="pt-2 border-t border-emerald-200/60 space-y-2">
+              <div className="pt-2 border-t border-[#C7D8EC]/60 space-y-2">
                 <span className="font-bold text-gray-900 block">Pilih Mode Pemulihan:</span>
                 <div className="space-y-1.5">
-                  <label className="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-gray-200 hover:border-emerald-300 cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-gray-200 hover:border-[#C7D8EC] cursor-pointer">
                     <input
                       type="radio"
                       name="restoreMode"
                       value="replace"
                       checked={restoreMode === 'replace'}
                       onChange={() => setRestoreMode('replace')}
-                      className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                      className="mt-0.5 text-[#1D4E89] focus:ring-[#1D4E89]"
                     />
                     <div>
                       <strong className="text-gray-900 block">
@@ -340,14 +344,14 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                     </div>
                   </label>
 
-                  <label className="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-gray-200 hover:border-emerald-300 cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-gray-200 hover:border-[#C7D8EC] cursor-pointer">
                     <input
                       type="radio"
                       name="restoreMode"
                       value="merge"
                       checked={restoreMode === 'merge'}
                       onChange={() => setRestoreMode('merge')}
-                      className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                      className="mt-0.5 text-[#1D4E89] focus:ring-[#1D4E89]"
                     />
                     <div>
                       <strong className="text-gray-900 block">Gabungkan Data (Merge)</strong>
@@ -376,7 +380,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             type="button"
             onClick={handleExecuteRestore}
             disabled={!parsedData || isSubmitting}
-            className="inline-flex items-center space-x-1.5 px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold shadow-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center space-x-1.5 px-5 py-2.5 bg-[#0F2744] hover:bg-[#15365E] text-white rounded-lg font-bold shadow-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isSubmitting ? (
               <>

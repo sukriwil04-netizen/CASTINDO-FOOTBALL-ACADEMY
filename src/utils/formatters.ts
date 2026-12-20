@@ -4,9 +4,6 @@ export function formatIndonesianDate(
 ): string {
   if (!dateStr) return '-';
   try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-
     const months = [
       'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
       'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
@@ -16,9 +13,26 @@ export function formatIndonesianDate(
       'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
     ];
 
-    const day = d.getDate();
-    const month = d.getMonth();
-    const year = d.getFullYear();
+    let day: number;
+    let month: number;
+    let year: number;
+
+    const bareMatch = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (bareMatch) {
+      year = Number(bareMatch[1]);
+      month = Number(bareMatch[2]) - 1;
+      day = Number(bareMatch[3]);
+    } else {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      day = d.getDate();
+      month = d.getMonth();
+      year = d.getFullYear();
+    }
+
+    if (month < 0 || month > 11 || Number.isNaN(day) || Number.isNaN(year)) {
+      return dateStr;
+    }
 
     if (style === 'full') {
       return `${day} ${months[month]} ${year}`;
@@ -29,6 +43,29 @@ export function formatIndonesianDate(
     return `${day} ${shortMonths[month]} ${year}`;
   } catch {
     return dateStr;
+  }
+}
+
+export function formatIndonesianDateTime(dateTimeStr?: string | null): string {
+  if (!dateTimeStr) return '-';
+  try {
+    const parsed = new Date(dateTimeStr);
+    if (Number.isNaN(parsed.getTime())) return String(dateTimeStr);
+    const dateFmt = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+    const timeFmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return `${dateFmt.format(parsed)}, ${timeFmt.format(parsed)} WIB`;
+  } catch {
+    return String(dateTimeStr);
   }
 }
 
@@ -52,76 +89,127 @@ export function calculateAge(birthDate: string): { years: number; months: number
   };
 }
 
+export function normalizeBirthYear(rawBirthDate?: string, fallbackYear?: number): number {
+  const currentYear = new Date().getFullYear();
+  const safeDefault =
+    typeof fallbackYear === 'number' && !isNaN(fallbackYear) && fallbackYear >= 1990 && fallbackYear <= 2100
+      ? fallbackYear
+      : currentYear - 8;
+
+  if (rawBirthDate) {
+    const d = new Date(rawBirthDate);
+    const y = d.getFullYear();
+    if (!isNaN(y) && y >= 1990 && y <= currentYear) {
+      return y;
+    }
+  }
+  return safeDefault;
+}
+
+export function validateBirthDate(birthDate?: string): { valid: boolean; reason?: string } {
+  if (!birthDate || !birthDate.trim()) {
+    return { valid: false, reason: 'Tanggal lahir wajib diisi.' };
+  }
+  const parsed = new Date(birthDate);
+  if (isNaN(parsed.getTime())) {
+    return { valid: false, reason: 'Format tanggal lahir tidak valid.' };
+  }
+  const now = new Date();
+  const year = parsed.getFullYear();
+  if (year < 1990) {
+    return { valid: false, reason: 'Tahun lahir harus 1990 atau lebih baru.' };
+  }
+  if (parsed.getTime() > now.getTime()) {
+    return { valid: false, reason: 'Tanggal lahir tidak boleh berada di masa depan.' };
+  }
+  return { valid: true };
+}
+
+export function clampSessionMinutes(rawMinutes: unknown, fallback = 0): number {
+  const num = typeof rawMinutes === 'number' ? rawMinutes : Number(rawMinutes);
+  if (!Number.isFinite(num) || isNaN(num)) {
+    return Math.min(300, Math.max(0, Math.round(fallback)));
+  }
+  return Math.min(300, Math.max(0, Math.round(num)));
+}
+
 export const RPE_DESCRIPTIONS: Record<
   number,
   { label: string; childDesc: string; emoji: string; color: string; zone: string }
 > = {
+  0: {
+    label: 'Istirahat',
+    childDesc: 'Tidak ada rasa lelah sama sekali, kondisi santai seperti sedang beristirahat.',
+    emoji: '😴',
+    color: 'bg-slate-100 text-slate-700 border-slate-300',
+    zone: 'Istirahat (Rest)',
+  },
   1: {
-    label: 'Sangat Santai',
-    childDesc: 'Sangat santai, tanpa beban, nafas normal seperti duduk atau berjalan santai.',
+    label: 'Sangat ringan',
+    childDesc: 'Sangat santai, hampir tanpa beban, nafas normal seperti berjalan pelan.',
     emoji: '😌',
     color: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     zone: 'Pemulihan (Recovery)',
   },
   2: {
-    label: 'Sangat Ringan',
-    childDesc: 'Santai, pemanasan ringan, bisa bernyanyi atau mengobrol lancar.',
+    label: 'Ringan',
+    childDesc: 'Ringan dan nyaman, anak bisa berbicara atau bernyanyi dengan lancar.',
     emoji: '😊',
     color: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    zone: 'Pemanasan Ringan',
-  },
-  3: {
-    label: 'Ringan',
-    childDesc: 'Gerak teratur, mulai hangat dan berkeringat tipis, sangat nyaman.',
-    emoji: '🙂',
-    color: 'bg-teal-100 text-teal-800 border-teal-300',
     zone: 'Aerobik Ringan',
   },
-  4: {
-    label: 'Agak Sedang',
-    childDesc: 'Latihan mulai intens, pernapasan sedikit bertambah, masih bisa ngobrol pendek.',
-    emoji: '🏃',
+  3: {
+    label: 'Sedang',
+    childDesc: 'Gerak teratur, mulai hangat dan berkeringat tipis, tempo terasa nyaman.',
+    emoji: '🙂',
     color: 'bg-teal-100 text-teal-800 border-teal-300',
+    zone: 'Beban Sedang',
+  },
+  4: {
+    label: 'Agak berat',
+    childDesc: 'Latihan mulai intens, pernapasan lebih cepat, masih bisa ngobrol kalimat pendek.',
+    emoji: '🏃',
+    color: 'bg-sky-100 text-sky-800 border-sky-300',
     zone: 'Beban Adaptasi',
   },
   5: {
-    label: 'Sedang / Pas',
-    childDesc: 'Beban mantap, berkeringat aktif, tempo latihan optimal dan menyenangkan.',
+    label: 'Berat',
+    childDesc: 'Terasa berat dan berkeringat aktif, usaha mantap dengan fokus penuh.',
     emoji: '😅',
-    color: 'bg-sky-100 text-sky-800 border-sky-300',
+    color: 'bg-amber-100 text-amber-800 border-amber-300',
     zone: 'Zona Target Ideal',
   },
   6: {
-    label: 'Cukup Keras',
-    childDesc: 'Nafas bertambah cepat, mulai butuh usaha ekstra dan fokus penuh.',
+    label: 'Berat',
+    childDesc: 'Latihan berat dan menantang, nafas semakin cepat dan tubuh bekerja keras.',
     emoji: '😤',
     color: 'bg-amber-100 text-amber-800 border-amber-300',
     zone: 'Zona Pengembangan',
   },
   7: {
-    label: 'Keras',
-    childDesc: 'Latihan berat, nafas terengah-engah, fisik bekerja keras, keringat deras.',
+    label: 'Sangat berat',
+    childDesc: 'Sangat berat, nafas terengah-engah, keringat deras, butuh usaha ekstra.',
     emoji: '🥵',
     color: 'bg-orange-100 text-orange-800 border-orange-300',
     zone: 'Intensitas Tinggi',
   },
   8: {
-    label: 'Sangat Keras',
+    label: 'Sangat berat',
     childDesc: 'Sangat melelahkan, kaki terasa berat, butuh tekad kuat untuk bertahan.',
     emoji: '😫',
     color: 'bg-orange-100 text-orange-800 border-orange-300',
-    zone: 'Beban Berat',
+    zone: 'Beban Tinggi',
   },
   9: {
-    label: 'Mendekati Maksimal',
-    childDesc: 'Hampir puncak lelah, fisik sangat teruji, sulit bicara, nafas sangat cepat.',
+    label: 'Hampir maksimal',
+    childDesc: 'Hampir puncak lelah, sangat sulit berbicara, nafas sangat cepat.',
     emoji: '😵',
     color: 'bg-rose-100 text-rose-800 border-rose-300',
     zone: 'Ambang Batas',
   },
   10: {
-    label: 'Maksimal / Ekstrem',
-    childDesc: 'Lelah total maksimal! Usaha puncak 100%, butuh segera istirahat penuh dan minum.',
+    label: 'Maksimal',
+    childDesc: 'Lelah maksimal 100%! Tidak mampu menambah usaha lagi, segera istirahat & minum.',
     emoji: '💥',
     color: 'bg-rose-200 text-rose-900 border-rose-400',
     zone: 'Maksimal Ekstrem',

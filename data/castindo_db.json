@@ -8,7 +8,7 @@
       "status": "approved",
       "password": "AdminCastindo2026!",
       "assignedTeamId": "team-b",
-      "sessionToken": "cfa_tok_usr-1_1794301939674_8yy5agq",
+      "sessionToken": "cfa_tok_usr-1_1794662486760_zc2g2lp",
       "createdAt": "2026-08-01T08:00:00.000Z",
       "approvedAt": "2026-08-01T08:00:00.000Z",
       "approvedBy": "Master Administrator"
@@ -143,8 +143,9 @@
   "parentAuditLogs": [],
   "childIdentityChangeRequests": [],
   "meta": {
-    "lastUpdated": "2026-11-10T09:12:19.753Z",
+    "lastUpdated": "2026-11-16T07:33:57.304Z",
     "version": "1.0.0",
-    "adminSetupCompleted": true
+    "adminSetupCompleted": true,
+    "versionNumber": 7943
   }
 }

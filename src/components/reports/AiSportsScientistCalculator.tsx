@@ -28,6 +28,7 @@ import {
   AI_SPORTS_SCIENTIST_PROMPT,
 } from '../../types/sportsScience.ts';
 import { api } from '../../services/api.ts';
+import { useData } from '../../context/DataContext.tsx';
 import { RPE_DESCRIPTIONS } from '../../utils/formatters.ts';
 
 interface AiSportsScientistCalculatorProps {
@@ -47,6 +48,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
   initialRpe = 6,
   onCalculationDone,
 }) => {
+  const { trainingLoads } = useData();
   // Form input state
   const [duration, setDuration] = useState<number>(initialDuration);
   const [rpe, setRpe] = useState<number>(initialRpe);
@@ -69,7 +71,24 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
   // Formula details
   const hrMaxEstimate = Math.round(208 - 0.7 * age);
 
-  // Perform calculation via API
+  // Compute actual weekly loads by weekday from player's recorded trainingLoads (last 7 days)
+  const weeklyLoadsByDay = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (!player?.id) return map;
+    const daysOrder = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    (trainingLoads || []).forEach((tl) => {
+      if (tl.playerId !== player.id || !tl.sessionDate || !tl.trainingLoad) return;
+      const d = new Date(tl.sessionDate);
+      if (Number.isNaN(d.getTime()) || d < sevenDaysAgo) return;
+      const dayName = daysOrder[d.getDay()];
+      map[dayName] = (map[dayName] || 0) + Number(tl.trainingLoad || 0);
+    });
+    return map;
+  }, [trainingLoads, player?.id]);
+
+  // Perform calculation via Sports Scientist formula engine
   const handleCalculate = async () => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -78,10 +97,11 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
       const res = await api.calculateAiSportsScientist({
         nama: player?.fullName || 'Pemain Muda CFA',
         usia: age,
-        cluster: team ? `${team.name} (${team.ageGroup})` : 'U-8 / U-9 (Kelahiran 2016-2017)',
+        cluster: team ? `${team.name} (${team.ageGroup})` : 'U-8 / U-9',
         durationMinutes: duration,
         rpe,
         avgHr: parsedAvgHr && !isNaN(parsedAvgHr) ? parsedAvgHr : null,
+        weeklyLoadsByDay,
       });
       setResult(res);
       if (onCalculationDone) {
@@ -89,7 +109,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
       }
     } catch (err: any) {
       console.error('Error running AI calculator:', err);
-      setErrorMessage(err.message || 'Gagal menjalankan kalkulasi AI Sports Scientist');
+      setErrorMessage(err.message || 'Gagal menjalankan kalkulasi Sports Scientist');
     } finally {
       setIsLoading(false);
     }
@@ -183,19 +203,19 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
   }, [result]);
 
   return (
-    <div className="bg-white rounded-2xl border border-emerald-300 shadow-sm overflow-hidden space-y-6 p-4 sm:p-6 animate-in fade-in break-inside-avoid print-avoid-break">
+    <div className="bg-white rounded-2xl border border-[#C7D8EC] shadow-sm overflow-hidden space-y-6 p-4 sm:p-6 animate-in fade-in break-inside-avoid print-avoid-break">
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-gray-100">
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="p-1.5 bg-emerald-800 text-white rounded-lg shadow-2xs">
+            <span className="p-1.5 bg-[#0F2744] text-white rounded-lg shadow-2xs">
               <Zap className="w-4 h-4" />
             </span>
-            <h3 className="font-black text-sm text-emerald-950 uppercase tracking-wide">
+            <h3 className="font-black text-sm text-[#0F2744] uppercase tracking-wide">
               Mesin Kalkulator AI Sports Scientist
             </h3>
-            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-extrabold rounded-md flex items-center gap-1 border border-emerald-300">
-              <Sparkles className="w-3 h-3 text-emerald-600" />
+            <span className="px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] text-[10px] font-extrabold rounded-md flex items-center gap-1 border border-[#C7D8EC]">
+              <Sparkles className="w-3 h-3 text-[#1D4E89]" />
               Formula sRPE & hrTSS Usia 6–14 Tahun
             </span>
           </div>
@@ -208,9 +228,9 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
           <button
             type="button"
             onClick={() => setShowPromptDetails(!showPromptDetails)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-bold hover:bg-emerald-100 transition cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C7D8EC] bg-[#EEF4FB] text-[#0F2744] text-xs font-bold hover:bg-[#EEF4FB] transition cursor-pointer shadow-2xs"
           >
-            <Code2 className="w-3.5 h-3.5 text-emerald-700" />
+            <Code2 className="w-3.5 h-3.5 text-[#1D4E89]" />
             <span>Lihat Prompt AI</span>
             {showPromptDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
           </button>
@@ -219,7 +239,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
             type="button"
             onClick={handleCalculate}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition cursor-pointer shadow-2xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1D4E89] hover:bg-[#0F2744] text-white text-xs font-bold transition cursor-pointer shadow-2xs disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>{isLoading ? 'Menghitung...' : 'Hitung Ulang'}</span>
@@ -231,7 +251,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
       {showPromptDetails && (
         <div className="p-4 bg-gray-900 text-gray-100 rounded-xl text-xs space-y-3 border border-gray-700 animate-in fade-in print:hidden">
           <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-            <div className="flex items-center gap-2 font-mono font-bold text-emerald-400">
+            <div className="flex items-center gap-2 font-mono font-bold text-[#93C5FD]">
               <Sparkles className="w-4 h-4" />
               <span>Prompt Sistem AI Sports Scientist (Aktif di Laporan Perkembangan)</span>
             </div>
@@ -242,8 +262,8 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
             >
               {copiedPrompt ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-400" />
-                  <span className="text-emerald-400">Tersalin!</span>
+                  <Check className="w-3 h-3 text-[#93C5FD]" />
+                  <span className="text-[#93C5FD]">Tersalin!</span>
                 </>
               ) : (
                 <>
@@ -261,7 +281,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
             <button
               type="button"
               onClick={() => setShowRawJson(!showRawJson)}
-              className="text-emerald-400 hover:underline font-semibold"
+              className="text-[#93C5FD] hover:underline font-semibold"
             >
               {showRawJson ? 'Sembunyikan Output JSON' : 'Lihat Output JSON Hasil Kalkulasi'}
             </button>
@@ -273,13 +293,13 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 <button
                   type="button"
                   onClick={handleCopyJson}
-                  className="text-[10px] text-emerald-400 hover:underline flex items-center gap-1"
+                  className="text-[10px] text-[#93C5FD] hover:underline flex items-center gap-1"
                 >
                   {copiedJson ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   <span>{copiedJson ? 'JSON Tersalin' : 'Salin JSON'}</span>
                 </button>
               </div>
-              <pre className="text-[10px] font-mono bg-black p-3 rounded-lg overflow-x-auto text-emerald-300 border border-emerald-950 max-h-60">
+              <pre className="text-[10px] font-mono bg-black p-3 rounded-lg overflow-x-auto text-[#BFDBFE] border border-[#1C3D63] max-h-60">
                 {JSON.stringify(result, null, 2)}
               </pre>
             </div>
@@ -291,11 +311,11 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
       <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4 print:hidden">
         <div className="flex items-center justify-between">
           <span className="text-xs font-black uppercase text-gray-700 tracking-wider flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-emerald-700" />
+            <Activity className="w-3.5 h-3.5 text-[#1D4E89]" />
             Parameter Sesi Latihan Atlet: {player?.fullName || 'Atlet Terpilih'} ({age} Tahun)
           </span>
           <span className="text-[11px] text-gray-500 font-semibold">
-            Cluster: <strong className="text-emerald-900">{team?.name || 'U-8 / U-9'}</strong>
+            Cluster: <strong className="text-[#0F2744]">{team?.name || 'U-8 / U-9'}</strong>
           </span>
         </div>
 
@@ -304,9 +324,9 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
           <div className="sm:col-span-4 space-y-1.5">
             <label className="text-[11px] font-bold text-gray-600 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3 text-emerald-600" /> Durasi Latihan:
+                <Clock className="w-3 h-3 text-[#1D4E89]" /> Durasi Latihan:
               </span>
-              <span className="font-mono text-emerald-900 font-extrabold">{duration} Menit</span>
+              <span className="font-mono text-[#0F2744] font-extrabold">{duration} Menit</span>
             </label>
             <div className="flex items-center gap-1">
               {[45, 60, 75, 90].map((m) => (
@@ -316,7 +336,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                   onClick={() => setDuration(m)}
                   className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
                     duration === m
-                      ? 'bg-emerald-700 text-white border-emerald-800 shadow-2xs'
+                      ? 'bg-[#1D4E89] text-white border-[#1C3D63] shadow-2xs'
                       : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
                   }`}
                 >
@@ -342,12 +362,12 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 const colorClass =
                   score <= 3
                     ? isSelected
-                      ? 'bg-emerald-600 text-white border-emerald-700'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      ? 'bg-[#1D4E89] text-white border-[#1D4E89]'
+                      : 'bg-[#EEF4FB] text-[#0F2744] border-[#C7D8EC] hover:bg-[#EEF4FB]'
                     : score <= 6
                     ? isSelected
-                      ? 'bg-teal-600 text-white border-teal-700'
-                      : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                      ? 'bg-[#2B6CB0] text-white border-[#1D4E89]'
+                      : 'bg-[#EEF4FB] text-[#1D4E89] border-[#C7D8EC] hover:bg-[#E1ECF9]'
                     : score <= 8
                     ? isSelected
                       ? 'bg-amber-600 text-white border-amber-700'
@@ -387,7 +407,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 value={avgHr}
                 onChange={(e) => setAvgHr(e.target.value)}
                 placeholder="cth. 155"
-                className="w-full px-2.5 py-1.5 text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                className="w-full px-2.5 py-1.5 text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
               <span className="absolute right-2 top-2 text-[10px] text-gray-400 font-bold">bpm</span>
             </div>
@@ -419,20 +439,20 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Card 1: sRPE Load */}
-            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1 shadow-2xs">
+            <div className="p-4 bg-[#EEF4FB]/70 border border-[#C7D8EC] rounded-xl space-y-1 shadow-2xs">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F2744]">
                   sRPE Load Score
                 </span>
-                <span className="px-1.5 py-0.5 bg-emerald-200 text-emerald-950 text-[10px] font-bold rounded">
+                <span className="px-1.5 py-0.5 bg-[#DCE8F8] text-[#0F2744] text-[10px] font-bold rounded">
                   Durasi × RPE
                 </span>
               </div>
-              <div className="text-3xl font-black text-emerald-950 font-mono">
+              <div className="text-3xl font-black text-[#0F2744] font-mono">
                 {result.hasil_kalkulasi.srpe_load_score}{' '}
-                <span className="text-sm font-bold text-emerald-700">AU</span>
+                <span className="text-sm font-bold text-[#1D4E89]">AU</span>
               </div>
-              <p className="text-[11px] text-emerald-800">
+              <p className="text-[11px] text-[#0F2744]">
                 Formula: {duration}m × Skala {rpe} = {result.hasil_kalkulasi.srpe_load_score} AU
               </p>
             </div>
@@ -476,9 +496,9 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 <span
                   className={`px-3 py-1 text-sm font-black rounded-lg uppercase tracking-wide border shadow-2xs ${
                     result.hasil_kalkulasi.status_beban === 'Ringan'
-                      ? 'bg-teal-100 text-teal-900 border-teal-300'
+                      ? 'bg-[#E1ECF9] text-[#1D4E89] border-[#93C5FD]'
                       : result.hasil_kalkulasi.status_beban === 'Optimal'
-                      ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                      ? 'bg-[#EEF4FB] text-[#0F2744] border-[#3B74B5]'
                       : 'bg-rose-100 text-rose-900 border-rose-300'
                   }`}
                 >
@@ -505,8 +525,8 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
             <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5 space-y-3 shadow-2xs break-inside-avoid print-avoid-break">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2">
                 <div>
-                  <h4 className="font-black text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
-                    <TrendingUp className="w-4 h-4 text-emerald-700" />
+                  <h4 className="font-black text-xs uppercase tracking-wider text-[#0F2744] flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
                     {result.grafik_garis_tren_beban.judul_grafik}
                   </h4>
                   <p className="text-[11px] text-gray-500">
@@ -516,11 +536,11 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
 
                 {/* Reference Legend */}
                 <div className="flex items-center gap-2 text-[10px] font-bold flex-wrap">
-                  <span className="flex items-center gap-1 text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                    <span className="w-2 h-2 rounded-full bg-teal-500"></span> Ringan (&lt;250 AU)
+                  <span className="flex items-center gap-1 text-[#1D4E89] bg-[#EEF4FB] px-2 py-0.5 rounded border border-[#C7D8EC]">
+                    <span className="w-2 h-2 rounded-full bg-[#5A9AD4]"></span> Ringan (&lt;250 AU)
                   </span>
-                  <span className="flex items-center gap-1 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span> Optimal (250–500 AU)
+                  <span className="flex items-center gap-1 text-[#0F2744] bg-[#EEF4FB] px-2 py-0.5 rounded border border-[#C7D8EC]">
+                    <span className="w-2 h-2 rounded-full bg-[#1D4E89]"></span> Optimal (250–500 AU)
                   </span>
                   <span className="flex items-center gap-1 text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                     <span className="w-2 h-2 rounded-full bg-rose-500"></span> Berat (&gt;500 AU)
@@ -536,13 +556,13 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 >
                   <defs>
                     <linearGradient id="srpeLineGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#047857" stopOpacity="0.35" />
-                      <stop offset="100%" stopColor="#047857" stopOpacity="0.02" />
+                      <stop offset="0%" stopColor="#1D4E89" stopOpacity="0.32" />
+                      <stop offset="100%" stopColor="#1D4E89" stopOpacity="0.02" />
                     </linearGradient>
                     <linearGradient id="strokeGradient" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#0d9488" />
-                      <stop offset="70%" stopColor="#047857" />
-                      <stop offset="100%" stopColor="#065f46" />
+                      <stop offset="0%" stopColor="#3B74B5" />
+                      <stop offset="70%" stopColor="#1D4E89" />
+                      <stop offset="100%" stopColor="#0F2744" />
                     </linearGradient>
                   </defs>
 
@@ -583,7 +603,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                     y={lineChartData.yOptimal}
                     width={lineChartData.plotW}
                     height={Math.max(0, lineChartData.yRingan - lineChartData.yOptimal)}
-                    fill="rgba(16, 185, 129, 0.05)"
+                    fill="rgba(29, 78, 137, 0.06)"
                   />
 
                   {/* Shaded Area Under Line */}
@@ -607,8 +627,8 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                       pt.skor_beban > 500
                         ? '#e11d48'
                         : pt.skor_beban >= 250
-                        ? '#059669'
-                        : '#0d9488';
+                        ? '#1D4E89'
+                        : '#5A9AD4';
 
                     return (
                       <g
@@ -625,7 +645,6 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                             r={isHovered ? 11 : 8}
                             fill={ptColor}
                             fillOpacity="0.2"
-                            className="animate-pulse"
                           />
                         )}
 
@@ -646,7 +665,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                           fontSize="10"
                           fontWeight="bold"
                           fontFamily="monospace"
-                          fill={isHovered ? '#047857' : '#334155'}
+                          fill={isHovered ? '#0F2744' : '#334155'}
                           textAnchor="middle"
                         >
                           {pt.skor_beban}
@@ -658,7 +677,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                           y={lineChartData.height - 12}
                           fontSize="10"
                           fontWeight={isLast ? '800' : '600'}
-                          fill={isLast ? '#047857' : '#64748b'}
+                          fill={isLast ? '#0F2744' : '#64748b'}
                           textAnchor="middle"
                         >
                           {pt.hari}
@@ -669,7 +688,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                             y={lineChartData.height - 2}
                             fontSize="8"
                             fontWeight="800"
-                            fill="#047857"
+                            fill="#1D4E89"
                             textAnchor="middle"
                           >
                             (Sesi Ini)
@@ -683,7 +702,7 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
                 {/* Hover Details Card */}
                 {hoveredPointIdx !== null && lineChartData.coords[hoveredPointIdx] && (
                   <div className="absolute top-2 right-4 bg-gray-900 text-white text-[11px] rounded-lg p-2.5 shadow-lg border border-gray-700 pointer-events-none animate-in fade-in">
-                    <div className="font-bold text-emerald-400">
+                    <div className="font-bold text-[#93C5FD]">
                       Hari: {lineChartData.coords[hoveredPointIdx].hari}
                     </div>
                     <div className="flex justify-between gap-4 text-gray-300 mt-0.5">
@@ -703,9 +722,9 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
           {/* ======================================================== */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1 break-inside-avoid print-avoid-break">
             {/* 1. Analisis Fisiologis */}
-            <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-2 break-inside-avoid print-avoid-break">
-              <div className="flex items-center gap-2 text-xs font-black text-emerald-950 uppercase tracking-wide">
-                <Stethoscope className="w-4 h-4 text-emerald-700 shrink-0" />
+            <div className="p-4 bg-[#EEF4FB]/60 rounded-xl border border-[#C7D8EC] space-y-2 break-inside-avoid print-avoid-break">
+              <div className="flex items-center gap-2 text-xs font-black text-[#0F2744] uppercase tracking-wide">
+                <Stethoscope className="w-4 h-4 text-[#1D4E89] shrink-0" />
                 <span>Analisis Fisiologis</span>
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
@@ -714,9 +733,9 @@ export const AiSportsScientistCalculator: React.FC<AiSportsScientistCalculatorPr
             </div>
 
             {/* 2. Rekomendasi Nutrisi & Hidrasi */}
-            <div className="p-4 bg-teal-50/60 rounded-xl border border-teal-200 space-y-2 break-inside-avoid print-avoid-break">
-              <div className="flex items-center gap-2 text-xs font-black text-teal-950 uppercase tracking-wide">
-                <Utensils className="w-4 h-4 text-teal-700 shrink-0" />
+            <div className="p-4 bg-[#EEF4FB]/60 rounded-xl border border-[#C7D8EC] space-y-2 break-inside-avoid print-avoid-break">
+              <div className="flex items-center gap-2 text-xs font-black text-[#0F2744] uppercase tracking-wide">
+                <Utensils className="w-4 h-4 text-[#1D4E89] shrink-0" />
                 <span>Rekomendasi Nutrisi & Hidrasi</span>
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">

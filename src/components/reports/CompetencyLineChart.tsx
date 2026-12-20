@@ -49,8 +49,8 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
     <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2">
         <div>
-          <h4 className="font-black text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
-            <TrendingUp className="w-4 h-4 text-emerald-700" />
+          <h4 className="font-black text-xs uppercase tracking-wider text-[#0F2744] flex items-center gap-1.5">
+            <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
             Grafik Garis (Line Chart) 8 Dimensi Kompetensi Teknik & Taktik
           </h4>
           <p className="text-[11px] text-gray-500">
@@ -59,8 +59,8 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
         </div>
 
         <div className="flex items-center gap-2 text-[10px] font-bold">
-          <span className="flex items-center gap-1 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-600"></span> Profil Atlet Terkini
+          <span className="flex items-center gap-1 text-[#0F2744] bg-[#EEF4FB] px-2 py-0.5 rounded border border-[#C7D8EC]">
+            <span className="w-2 h-2 rounded-full bg-[#1D4E89]"></span> Profil Atlet Terkini
           </span>
           <span className="flex items-center gap-1 text-gray-600 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
             <span className="w-3 h-0.5 bg-gray-400"></span> Garis Benchmark (4.0 Mahir)
@@ -75,8 +75,8 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
         >
           <defs>
             <linearGradient id="compGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#059669" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#059669" stopOpacity="0.02" />
+              <stop offset="0%" stopColor="#1D4E89" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#1D4E89" stopOpacity="0.02" />
             </linearGradient>
           </defs>
 
@@ -133,7 +133,7 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
           <path
             d={linePathD}
             fill="none"
-            stroke="#047857"
+            stroke="#1D4E89"
             strokeWidth="3"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -147,7 +147,7 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
                 cy={pt.y}
                 r="4.5"
                 fill="#ffffff"
-                stroke="#047857"
+                stroke="#1D4E89"
                 strokeWidth="2.5"
               />
               {/* Score badge above node */}
@@ -157,7 +157,7 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
                 fontSize="10"
                 fontWeight="bold"
                 fontFamily="monospace"
-                fill="#065f46"
+                fill="#0F2744"
                 textAnchor="middle"
               >
                 {pt.score.toFixed(1)}
@@ -181,7 +181,7 @@ export const CompetencyLineChart: React.FC<CompetencyLineChartProps> = ({
 
       <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-gray-100">
         <span>Format 7v7 Usia Dini: Menekankan pemahaman ruang dan kemampuan 1v1</span>
-        <span className="font-semibold text-emerald-800">
+        <span className="font-semibold text-[#0F2744]">
           Rata-rata Skor: {(dimensions.reduce((a, b) => a + b.score, 0) / dimensions.length).toFixed(2)} / 4.0
         </span>
       </div>

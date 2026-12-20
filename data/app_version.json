@@ -1,0 +1,27 @@
+{
+  "version": "2.1.0",
+  "buildNumber": 20100,
+  "releaseDate": "2026-11-18",
+  "changelog": [
+    "Sistem pembaruan aplikasi otomatis (PWA & Service Worker) agar pengguna selalu mendapat versi terbaru tanpa mengganti link.",
+    "Notifikasi pembaruan di dalam aplikasi lengkap dengan catatan perubahan serta pilihan Perbarui Sekarang atau Nanti.",
+    "Perlindungan sesi login Firebase Auth dan data Firestore saat proses pembaruan berlangsung."
+  ],
+  "mandatory": false,
+  "androidApk": {
+    "latestVersionName": "2.1.0",
+    "latestVersionCode": 20100,
+    "minSupportedVersionCode": 20100,
+    "apkUrl": "",
+    "distributionChannel": "pwa_twa",
+    "releaseNotes": "Disarankan menggunakan instalasi PWA melalui Google Chrome atau Google Play Store / Trusted Web Activity."
+  },
+  "iosNative": {
+    "latestVersion": "2.1.0",
+    "appStoreUrl": "",
+    "distributionChannel": "pwa_safari",
+    "releaseNotes": "Pengguna iPhone/iPad disarankan menggunakan Safari Add to Home Screen atau pembaruan resmi melalui App Store jika memakai aplikasi native."
+  },
+  "updatedBy": "System Init",
+  "updatedAt": "2026-11-18T04:10:33.519Z"
+}

@@ -140,9 +140,9 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden break-inside-avoid print-avoid-break">
       {/* Header Bar */}
-      <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-950 via-slate-900 to-emerald-950 text-white">
+      <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-[#0A1B30] via-[#0F2744] to-[#15365E] text-white">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#1D4E89]/20 border border-[#3B74B5]/30 flex items-center justify-center text-[#BFDBFE] shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div>
@@ -153,13 +153,13 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
               <button
                 type="button"
                 onClick={() => setShowFormulaInfo(!showFormulaInfo)}
-                className="text-emerald-300/80 hover:text-emerald-200 transition-colors print:hidden"
+                className="text-[#BFDBFE]/80 hover:text-[#DCE8F8] transition-colors print:hidden"
                 title="Buka panduan sains olahraga"
               >
                 <HelpCircle className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] text-emerald-200/80 mt-0.5">
+            <p className="text-[11px] text-[#DCE8F8]/80 mt-0.5">
               Metrik Sports Science: Kebugaran Kronis (CTL), Kelelahan Akut (ATL), & Kesiapan Tanding (TSB)
             </p>
           </div>
@@ -181,7 +181,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
               onClick={() => setTimeWindowDays(item.val)}
               className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
                 timeWindowDays === item.val
-                  ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                  ? 'bg-[#1D4E89] text-white shadow-xs font-bold'
                   : 'text-gray-300 hover:text-white hover:bg-white/5'
               }`}
             >
@@ -198,15 +198,15 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
 
       {/* Formula & Explanation Accordion (Hidden in Print) */}
       {showFormulaInfo && (
-        <div className="p-4 bg-emerald-50/70 border-b border-emerald-200 text-xs text-emerald-950 animate-in fade-in duration-150 print:hidden">
+        <div className="p-4 bg-[#EEF4FB]/70 border-b border-[#C7D8EC] text-xs text-[#0F2744] animate-in fade-in duration-150 print:hidden">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-2">
-              <div className="flex items-center gap-2 font-bold text-emerald-900">
-                <Info className="w-4 h-4 text-emerald-700" />
+              <div className="flex items-center gap-2 font-bold text-[#0F2744]">
+                <Info className="w-4 h-4 text-[#1D4E89]" />
                 <span>Dasar Sains Olahraga & Formula Training Monitoring Load:</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
+                <div className="p-2.5 bg-white rounded-xl border border-[#C7D8EC] shadow-2xs">
                   <div className="flex items-center gap-1.5 font-bold text-blue-700">
                     <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
                     <span>CTL (Chronic Training Load)</span>
@@ -216,7 +216,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
+                <div className="p-2.5 bg-white rounded-xl border border-[#C7D8EC] shadow-2xs">
                   <div className="flex items-center gap-1.5 font-bold text-amber-700">
                     <span className="w-2 h-2 rounded-full bg-amber-600 inline-block" />
                     <span>ATL (Acute Training Load)</span>
@@ -226,20 +226,20 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
-                  <div className="flex items-center gap-1.5 font-bold text-emerald-800">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" />
+                <div className="p-2.5 bg-white rounded-xl border border-[#C7D8EC] shadow-2xs">
+                  <div className="flex items-center gap-1.5 font-bold text-[#0F2744]">
+                    <span className="w-2 h-2 rounded-full bg-[#1D4E89] inline-block" />
                     <span>TSB (Training Stress Balance)</span>
                   </div>
                   <p className="text-[11px] text-gray-600 mt-1">
-                    <strong>Representasi: "Form / Kesiapan Tanding"</strong>. Rumus: <code className="bg-emerald-100 px-1 py-0.5 rounded font-bold">TSB = CTL - ATL</code>. Menentukan apakah atlet sedang lelah, beradaptasi optimal, atau dalam kondisi prima siap tanding.
+                    <strong>Representasi: "Form / Kesiapan Tanding"</strong>. Rumus: <code className="bg-[#EEF4FB] px-1 py-0.5 rounded font-bold">TSB = CTL - ATL</code>. Menentukan apakah atlet sedang lelah, beradaptasi optimal, atau dalam kondisi prima siap tanding.
                   </p>
                 </div>
               </div>
             </div>
             <button
               onClick={() => setShowFormulaInfo(false)}
-              className="text-xs text-emerald-800 hover:underline font-bold px-1"
+              className="text-xs text-[#0F2744] hover:underline font-bold px-1"
             >
               Tutup
             </button>
@@ -284,7 +284,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
               <span className="text-2xl font-black text-blue-950">{currentCTL}</span>
               <span className="text-xs font-semibold text-blue-700">TSS (42d)</span>
               {ctlTrend === 'up' && (
-                <span className="inline-flex items-center text-xs font-bold text-emerald-600 ml-auto">
+                <span className="inline-flex items-center text-xs font-bold text-[#1D4E89] ml-auto">
                   <ArrowUpRight className="w-3.5 h-3.5" /> Naik
                 </span>
               )}
@@ -323,7 +323,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                 </span>
               )}
               {atlTrend === 'down' && (
-                <span className="inline-flex items-center text-xs font-bold text-emerald-600 ml-auto">
+                <span className="inline-flex items-center text-xs font-bold text-[#1D4E89] ml-auto">
                   <ArrowDownRight className="w-3.5 h-3.5" /> Turun
                 </span>
               )}
@@ -351,7 +351,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
             <div className="mt-2 flex items-baseline gap-1.5">
               <span
                 className={`text-2xl font-black ${
-                  currentTSB >= 0 ? 'text-emerald-800' : currentTSB >= -25 ? 'text-amber-800' : 'text-rose-800'
+                  currentTSB >= 0 ? 'text-[#0F2744]' : currentTSB >= -25 ? 'text-amber-800' : 'text-rose-800'
                 }`}
               >
                 {currentTSB > 0 ? `+${currentTSB}` : currentTSB}
@@ -367,7 +367,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
         {/* ACWR & Current Form Assessment Strip */}
         <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className={`w-3 h-3 rounded-full shrink-0 ${status.dotColor} animate-pulse`} />
+            <div className={`w-3 h-3 rounded-full shrink-0 ${status.dotColor}`} />
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-gray-900">{status.label}</span>
@@ -385,12 +385,12 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
           <div className="shrink-0 min-w-56">
             <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 mb-1">
               <span>Underload</span>
-              <span className="text-emerald-700">Sweet Spot (0.8 - 1.3)</span>
+              <span className="text-[#1D4E89]">Sweet Spot (0.8 - 1.3)</span>
               <span className="text-rose-700">Danger (&gt;1.5)</span>
             </div>
             <div className="h-2 w-full bg-gray-200 rounded-full overflow-hidden flex">
               <div className="w-[30%] bg-sky-300" title="Underload < 0.8" />
-              <div className="w-[35%] bg-emerald-500" title="Sweet Spot 0.8 - 1.3" />
+              <div className="w-[35%] bg-[#1D4E89]" title="Sweet Spot 0.8 - 1.3" />
               <div className="w-[15%] bg-amber-400" title="Warning 1.3 - 1.5" />
               <div className="w-[20%] bg-rose-500" title="High Risk > 1.5" />
             </div>
@@ -402,7 +402,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h4 className="text-xs font-black text-gray-900 flex items-center gap-2 uppercase tracking-wide">
-                <TrendingUp className="w-4 h-4 text-emerald-700" />
+                <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
                 <span>Grafik Garis Kurva Performa Atlet (PMC - Performance Line Chart)</span>
               </h4>
               <p className="text-[11px] text-gray-500">
@@ -412,20 +412,20 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
 
             {/* Legend - All Pure Lines */}
             <div className="flex flex-wrap items-center gap-3 text-[11px]">
-              <div className="flex items-center gap-1.5 text-blue-800 font-bold">
-                <span className="w-4 h-0.5 bg-blue-600 rounded-full inline-block" />
+              <div className="flex items-center gap-1.5 text-[#0F2744] font-bold">
+                <span className="w-4 h-0.5 bg-[#0F2744] rounded-full inline-block" />
                 <span>CTL (Kebugaran)</span>
               </div>
-              <div className="flex items-center gap-1.5 text-amber-800 font-bold">
-                <span className="w-4 h-0.5 bg-amber-500 rounded-full inline-block" />
+              <div className="flex items-center gap-1.5 text-[#1D4E89] font-bold">
+                <span className="w-4 h-0.5 bg-[#5A9AD4] rounded-full inline-block" />
                 <span>ATL (Kelelahan)</span>
               </div>
-              <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
-                <span className="w-4 h-0.5 bg-emerald-600 rounded-full inline-block" />
+              <div className="flex items-center gap-1.5 text-[#1D4E89] font-bold">
+                <span className="w-4 h-0.5 bg-[#1D4E89] rounded-full inline-block" />
                 <span>TSB (Form / Kesiapan)</span>
               </div>
-              <div className="flex items-center gap-1.5 text-purple-800 font-bold">
-                <span className="w-4 h-0.5 bg-purple-500 rounded-full inline-block border-b border-dashed border-purple-500" />
+              <div className="flex items-center gap-1.5 text-[#475D78] font-bold">
+                <span className="w-4 h-0.5 bg-[#94A3B8] rounded-full inline-block border-b border-dashed border-[#475D78]" />
                 <span>Daily TSS (Garis Sesi)</span>
               </div>
             </div>
@@ -434,15 +434,15 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
           {/* Chart Canvas: Light, Pure Vector Line Chart */}
           <div className="relative w-full bg-white rounded-xl p-4 border border-gray-200 shadow-2xs overflow-hidden">
             {chartData && chartData.points.length > 0 ? (
-              <div className="relative w-full">
+              <div className="relative w-full overflow-x-auto">
                 <svg
                   viewBox={`0 0 ${chartData.chartWidth} ${chartData.chartHeight}`}
                   className="w-full min-w-[540px] print:min-w-0 h-[240px] overflow-visible select-none"
                 >
                   <defs>
                     <linearGradient id="pmcTsbAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.18" />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                      <stop offset="0%" stopColor="#1D4E89" stopOpacity="0.18" />
+                      <stop offset="100%" stopColor="#1D4E89" stopOpacity="0.01" />
                     </linearGradient>
                   </defs>
 
@@ -461,7 +461,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                           y1={y}
                           x2={chartData.chartWidth - chartData.padRight}
                           y2={y}
-                          stroke={isZero ? '#10b981' : '#e2e8f0'}
+                          stroke={isZero ? '#1D4E89' : '#e2e8f0'}
                           strokeWidth={isZero ? '1.5' : '1'}
                           strokeDasharray={isZero ? '5 3' : '3 3'}
                         />
@@ -469,7 +469,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                           x={chartData.padLeft - 8}
                           y={y + 3}
                           fontSize="9"
-                          fill={isZero ? '#059669' : '#94a3b8'}
+                          fill={isZero ? '#1D4E89' : '#94a3b8'}
                           textAnchor="end"
                           fontFamily="monospace"
                           fontWeight={isZero ? 'bold' : '600'}
@@ -481,7 +481,7 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                             x={chartData.chartWidth - chartData.padRight + 6}
                             y={y + 3}
                             fontSize="8"
-                            fill="#059669"
+                            fill="#1D4E89"
                             fontWeight="bold"
                           >
                             TSB 0 (Net Form)
@@ -491,11 +491,11 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                     );
                   })}
 
-                  {/* 1. Daily TSS Line Chart (Violet Dashed Line with Data Nodes) */}
+                  {/* 1. Daily TSS Line Chart (Steel Dashed Line with Data Nodes) */}
                   <path
                     d={chartData.tssPath}
                     fill="none"
-                    stroke="#8b5cf6"
+                    stroke="#64748B"
                     strokeWidth="1.8"
                     strokeDasharray="4 3"
                     strokeLinecap="round"
@@ -510,37 +510,37 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                         cy={p.yTss}
                         r="3"
                         fill="#ffffff"
-                        stroke="#8b5cf6"
+                        stroke="#64748B"
                         strokeWidth="1.5"
                       />
                     )
                   ))}
 
-                  {/* 2. CTL Line (Fitness - Deep Blue Solid) */}
+                  {/* 2. CTL Line (Fitness - Deep Navy Solid) */}
                   <path
                     d={chartData.ctlPath}
                     fill="none"
-                    stroke="#0284c7"
+                    stroke="#0F2744"
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
 
-                  {/* 3. ATL Line (Fatigue - Amber Solid) */}
+                  {/* 3. ATL Line (Fatigue - Sky Steel Solid) */}
                   <path
                     d={chartData.atlPath}
                     fill="none"
-                    stroke="#f59e0b"
+                    stroke="#5A9AD4"
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
 
-                  {/* 4. TSB Line (Form - Emerald Solid) */}
+                  {/* 4. TSB Line (Form - Royal Blue Solid) */}
                   <path
                     d={chartData.tsbPath}
                     fill="none"
-                    stroke="#10b981"
+                    stroke="#1D4E89"
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -564,14 +564,14 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
                               strokeDasharray="3 3"
                             />
                             {/* CTL node */}
-                            <circle cx={pt.x} cy={pt.yCtl} r="4.5" fill="#ffffff" stroke="#0284c7" strokeWidth="2.5" />
+                            <circle cx={pt.x} cy={pt.yCtl} r="4.5" fill="#ffffff" stroke="#0F2744" strokeWidth="2.5" />
                             {/* ATL node */}
-                            <circle cx={pt.x} cy={pt.yAtl} r="4.5" fill="#ffffff" stroke="#f59e0b" strokeWidth="2.5" />
+                            <circle cx={pt.x} cy={pt.yAtl} r="4.5" fill="#ffffff" stroke="#5A9AD4" strokeWidth="2.5" />
                             {/* TSB node */}
-                            <circle cx={pt.x} cy={pt.yTsb} r="4.5" fill="#ffffff" stroke="#10b981" strokeWidth="2.5" />
+                            <circle cx={pt.x} cy={pt.yTsb} r="4.5" fill="#ffffff" stroke="#1D4E89" strokeWidth="2.5" />
                             {/* TSS node */}
                             {pt.tss > 0 && (
-                              <circle cx={pt.x} cy={pt.yTss} r="4" fill="#ffffff" stroke="#8b5cf6" strokeWidth="2" />
+                              <circle cx={pt.x} cy={pt.yTss} r="4" fill="#ffffff" stroke="#64748B" strokeWidth="2" />
                             )}
                           </>
                         );
@@ -594,15 +594,15 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
 
                 {/* Tooltip Overlay */}
                 {hoveredPoint && (
-                  <div className="absolute top-2 right-2 bg-gray-900 text-white border border-gray-700 p-2.5 rounded-xl text-[11px] shadow-lg pointer-events-none z-20 space-y-1 animate-in fade-in">
-                    <div className="font-bold text-gray-200 border-b border-gray-800 pb-1 flex items-center justify-between gap-3">
+                  <div className="absolute top-2 right-2 bg-[#0F2744] text-white border border-[#1C3D63] p-2.5 rounded-xl text-[11px] shadow-lg pointer-events-none z-20 space-y-1 animate-in fade-in">
+                    <div className="font-bold text-[#EEF4FB] border-b border-[#1C3D63] pb-1 flex items-center justify-between gap-3">
                       <span>{hoveredPoint.dayName}, {hoveredPoint.dateLabel}</span>
-                      <span className="text-purple-400 font-mono font-bold">Daily TSS: {hoveredPoint.tss}</span>
+                      <span className="text-[#93C5FD] font-mono font-bold">Daily TSS: {hoveredPoint.tss}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[10px]">
                       <span className="text-blue-300">CTL (Fitness): <strong>{hoveredPoint.ctl}</strong></span>
                       <span className="text-amber-300">ATL (Fatigue): <strong>{hoveredPoint.atl}</strong></span>
-                      <span className="text-emerald-300">TSB (Form): <strong>{hoveredPoint.tsb > 0 ? `+${hoveredPoint.tsb}` : hoveredPoint.tsb}</strong></span>
+                      <span className="text-[#BFDBFE]">TSB (Form): <strong>{hoveredPoint.tsb > 0 ? `+${hoveredPoint.tsb}` : hoveredPoint.tsb}</strong></span>
                       <span className="text-gray-300">ACWR: <strong>{hoveredPoint.acwr > 0 ? hoveredPoint.acwr.toFixed(2) : '-'}</strong></span>
                     </div>
                   </div>
@@ -619,22 +619,22 @@ export const TssLoadMonitoringCard: React.FC<TssLoadMonitoringCardProps> = ({
               <div className="mt-2 pt-2 border-t border-gray-100 flex justify-between text-[10px] text-gray-500 px-3 font-semibold">
                 <span>{chartData.points[0]?.dateLabel} ({chartData.points[0]?.dayName})</span>
                 <span>{chartData.points[Math.floor(chartData.points.length / 2)]?.dateLabel}</span>
-                <span className="text-emerald-700 font-bold">{chartData.points[chartData.points.length - 1]?.dateLabel} (Hari ini)</span>
+                <span className="text-[#1D4E89] font-bold">{chartData.points[chartData.points.length - 1]?.dateLabel} (Hari ini)</span>
               </div>
             )}
           </div>
         </div>
 
         {/* Coaching Recommendation Box */}
-        <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 mt-0.5">
+        <div className="p-4 bg-[#EEF4FB]/60 rounded-xl border border-[#C7D8EC] flex items-start gap-3">
+          <div className="w-8 h-8 rounded-lg bg-[#1D4E89] text-white flex items-center justify-center shrink-0 mt-0.5">
             <Shield className="w-4 h-4" />
           </div>
           <div className="flex-1 text-xs">
-            <h4 className="font-bold text-emerald-950">
+            <h4 className="font-bold text-[#0F2744]">
               Rekomendasi Beban Latihan Pelatih untuk {playerName}:
             </h4>
-            <p className="text-emerald-900 mt-1 leading-relaxed">
+            <p className="text-[#0F2744] mt-1 leading-relaxed">
               {status.coachingAdvice}
             </p>
           </div>

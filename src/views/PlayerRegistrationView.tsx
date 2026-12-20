@@ -34,6 +34,8 @@ import {
   processAndCompressImage,
 } from '../utils/imageUtils.ts';
 import { safeStorage } from '../utils/safeStorage.ts';
+import { validateBirthDate } from '../utils/formatters.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 
 const DRAFT_STORAGE_KEY = 'cfa_self_reg_draft_v1';
 
@@ -163,8 +165,9 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       setErrorMessage('Tempat lahir wajib diisi.');
       return false;
     }
-    if (!formData.birthDate) {
-      setErrorMessage('Tanggal lahir wajib diisi.');
+    const birthCheck = validateBirthDate(formData.birthDate);
+    if (!birthCheck.valid) {
+      setErrorMessage(birthCheck.reason || 'Tanggal lahir tidak valid.');
       return false;
     }
     if (!formData.address.trim()) {
@@ -254,7 +257,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
         setViewMode('success');
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal mengirimkan formulir pendaftaran.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal mengirimkan formulir pendaftaran.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -275,7 +278,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       });
       setFormData((prev) => ({ ...prev, photoUrl: result.dataUrl }));
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal memproses file foto.');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal memproses file foto.'));
     } finally {
       e.target.value = '';
     }
@@ -328,20 +331,20 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-12">
       {/* Top Banner Card */}
-      <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-green-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-emerald-800/80 relative overflow-hidden">
-        <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-60 h-60 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
+      <div className="bg-gradient-to-br from-[#0A1B30] via-[#0F2744] to-[#1D4E89] rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-[#1C3D63]/80 relative overflow-hidden">
+        <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-60 h-60 bg-[#1D4E89]/10 rounded-full blur-2xl pointer-events-none" />
 
         <div className="relative z-10 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-green-500 text-emerald-950 flex items-center justify-center font-black shadow-md">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-white to-[#DCE8F8] text-[#0F2744] flex items-center justify-center font-black shadow-md">
                 <Shield className="w-6 h-6 stroke-[2.3]" />
               </div>
               <div>
-                <span className="text-xs font-black tracking-widest text-emerald-400 uppercase">
+                <span className="text-xs font-black tracking-widest text-[#93C5FD] uppercase">
                   Castindo Football Academy
                 </span>
-                <p className="text-[11px] text-emerald-200/80">Self-Service Player Registration</p>
+                <p className="text-[11px] text-[#DCE8F8]/80">Self-Service Player Registration</p>
               </div>
             </div>
 
@@ -359,7 +362,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white pt-1">
             Formulir Isi Data Pemain
           </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-xl">
+          <p className="text-xs sm:text-sm text-[#EEF4FB]/90 leading-relaxed max-w-xl">
             Isi data pemain mandiri melalui HP Anda. Data yang dikirim akan diverifikasi oleh staf pelatih Castindo Football Academy sebelum penerbitan Player ID resmi.
           </p>
 
@@ -373,8 +376,8 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
                 viewMode === 'register'
-                  ? 'bg-emerald-400 text-emerald-950 shadow-md'
-                  : 'bg-emerald-900/60 text-emerald-200 hover:bg-emerald-800/80 border border-emerald-700/60'
+                  ? 'bg-white text-[#0F2744] shadow-md'
+                  : 'bg-[#15365E]/60 text-[#DCE8F8] hover:bg-[#0F2744]/80 border border-[#1D4E89]/60'
               }`}
             >
               <FileCheck className="w-4 h-4" />
@@ -389,8 +392,8 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
                 viewMode === 'status_check'
-                  ? 'bg-emerald-400 text-emerald-950 shadow-md'
-                  : 'bg-emerald-900/60 text-emerald-200 hover:bg-emerald-800/80 border border-emerald-700/60'
+                  ? 'bg-white text-[#0F2744] shadow-md'
+                  : 'bg-[#15365E]/60 text-[#DCE8F8] hover:bg-[#0F2744]/80 border border-[#1D4E89]/60'
               }`}
             >
               <Search className="w-4 h-4" />
@@ -405,7 +408,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-6">
           <div>
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <Search className="w-5 h-5 text-emerald-600" />
+              <Search className="w-5 h-5 text-[#1D4E89]" />
               Pemeriksaan Status Pendaftaran
             </h2>
             <p className="text-xs text-gray-500 mt-1">
@@ -419,11 +422,11 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
               placeholder="Nomor Registrasi atau Nama Lengkap..."
               value={searchRegNumber}
               onChange={(e) => setSearchRegNumber(e.target.value)}
-              className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+              className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
             <button
               type="submit"
-              className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-2xl shadow-md transition flex items-center gap-2 shrink-0"
+              className="px-5 py-3 bg-[#1D4E89] hover:bg-[#1D4E89] text-white font-bold text-sm rounded-2xl shadow-md transition flex items-center gap-2 shrink-0"
             >
               <Search className="w-4 h-4" />
               Cari
@@ -454,7 +457,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
 
                     <div>
                       {foundRegistration.status === 'approved' && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC]">
                           <CheckCircle className="w-3.5 h-3.5" />
                           Disetujui
                         </span>
@@ -482,22 +485,22 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
 
                   {/* Status explanation */}
                   {foundRegistration.status === 'approved' && (
-                    <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 space-y-2">
-                      <p className="text-sm font-bold text-emerald-950 flex items-center gap-2">
-                        <CheckCircle className="w-5 h-5 text-emerald-600" />
+                    <div className="p-4 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC] space-y-2">
+                      <p className="text-sm font-bold text-[#0F2744] flex items-center gap-2">
+                        <CheckCircle className="w-5 h-5 text-[#1D4E89]" />
                         Selamat! Pendaftaran Telah Disetujui
                       </p>
-                      <p className="text-xs text-emerald-800">
+                      <p className="text-xs text-[#0F2744]">
                         Pemain telah resmi terdaftar dalam database utama Castindo Football Academy.
                       </p>
                       <div className="pt-2 flex flex-wrap items-center gap-3">
-                        <div className="bg-white px-3 py-1.5 rounded-lg border border-emerald-200 text-xs">
+                        <div className="bg-white px-3 py-1.5 rounded-lg border border-[#C7D8EC] text-xs">
                           <span className="text-gray-500">Player ID Resmi: </span>
-                          <strong className="font-mono text-emerald-900 font-bold">{foundRegistration.approvedPlayerId}</strong>
+                          <strong className="font-mono text-[#0F2744] font-bold">{foundRegistration.approvedPlayerId}</strong>
                         </div>
-                        <div className="bg-white px-3 py-1.5 rounded-lg border border-emerald-200 text-xs">
+                        <div className="bg-white px-3 py-1.5 rounded-lg border border-[#C7D8EC] text-xs">
                           <span className="text-gray-500">Tim: </span>
-                          <strong className="text-emerald-900 font-bold">
+                          <strong className="text-[#0F2744] font-bold">
                             {foundRegistration.assignedTeamId === 'team-a' ? 'Castindo Tim A' : 'Castindo Tim B'}
                           </strong>
                         </div>
@@ -561,7 +564,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       {/* VIEW MODE: SUCCESS CONFIRMATION */}
       {viewMode === 'success' && submittedResult && (
         <div className="bg-white rounded-3xl p-6 sm:p-10 border border-gray-200 shadow-lg text-center space-y-6 animate-in fade-in zoom-in-95">
-          <div className="w-20 h-20 rounded-full bg-emerald-100 border-4 border-emerald-300 text-emerald-600 flex items-center justify-center mx-auto shadow-md">
+          <div className="w-20 h-20 rounded-full bg-[#EEF4FB] border-4 border-[#C7D8EC] text-[#1D4E89] flex items-center justify-center mx-auto shadow-md">
             <CheckCircle className="w-10 h-10" />
           </div>
 
@@ -578,14 +581,14 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
           </div>
 
           {/* Ticket / Registration Box */}
-          <div className="p-5 bg-gradient-to-br from-emerald-50 to-green-50 rounded-2xl border-2 border-emerald-300/80 max-w-md mx-auto space-y-3">
-            <div className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+          <div className="p-5 bg-gradient-to-br from-[#EEF4FB] to-white rounded-2xl border-2 border-[#C7D8EC] max-w-md mx-auto space-y-3">
+            <div className="text-xs font-bold text-[#0F2744] uppercase tracking-wider">
               Nomor Registrasi Anda
             </div>
-            <div className="text-2xl sm:text-3xl font-mono font-black text-emerald-950 tracking-wider">
+            <div className="text-2xl sm:text-3xl font-mono font-black text-[#0F2744] tracking-wider">
               {submittedResult.registrationNumber}
             </div>
-            <p className="text-[11px] text-emerald-700">
+            <p className="text-[11px] text-[#1D4E89]">
               Simpan nomor registrasi ini untuk mengecek status verifikasi pengajuan sewaktu-waktu.
             </p>
             <button
@@ -595,9 +598,9 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                 setIsCopied(true);
                 setTimeout(() => setIsCopied(false), 2000);
               }}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 mx-auto shadow-xs"
+              className="px-4 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 mx-auto shadow-xs"
             >
-              {isCopied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
+              {isCopied ? <Check className="w-4 h-4 text-[#DCE8F8]" /> : <Copy className="w-4 h-4" />}
               {isCopied ? 'Nomor Disalin!' : 'Salin Nomor Registrasi'}
             </button>
           </div>
@@ -637,7 +640,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                 setHasSearched(true);
                 setFoundRegistration(submittedResult);
               }}
-              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition"
+              className="px-5 py-2.5 bg-[#1D4E89] hover:bg-[#1D4E89] text-white text-xs font-bold rounded-xl shadow-md transition"
             >
               Pantau Status Pengajuan
             </button>
@@ -662,7 +665,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
           {/* Multi-step Header */}
           <div className="space-y-4">
             <div className="flex items-center justify-between text-xs font-bold text-gray-500">
-              <span className="text-emerald-850">
+              <span className="text-[#0F2744]">
                 Langkah {currentStep} dari 3: {currentStep === 1 ? 'Identitas Pemain' : currentStep === 2 ? 'Informasi Sepak Bola' : 'Ringkasan & Pengiriman'}
               </span>
               <div className="flex items-center gap-2">
@@ -680,15 +683,15 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
             {/* Visual Step Progress Bar */}
             <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden flex">
               <div
-                className="h-full bg-gradient-to-r from-emerald-500 to-green-600 transition-all duration-300"
+                className="h-full bg-gradient-to-r from-[#0F2744] to-[#1D4E89] transition-all duration-300"
                 style={{ width: `${(currentStep / 3) * 100}%` }}
               />
             </div>
 
             <div className="grid grid-cols-3 text-center text-[11px] font-semibold text-gray-400">
-              <div className={currentStep >= 1 ? 'text-emerald-800 font-bold' : ''}>1. Identitas</div>
-              <div className={currentStep >= 2 ? 'text-emerald-800 font-bold' : ''}>2. Sepak Bola</div>
-              <div className={currentStep >= 3 ? 'text-emerald-800 font-bold' : ''}>3. Ringkasan Data</div>
+              <div className={currentStep >= 1 ? 'text-[#0F2744] font-bold' : ''}>1. Identitas</div>
+              <div className={currentStep >= 2 ? 'text-[#0F2744] font-bold' : ''}>2. Sepak Bola</div>
+              <div className={currentStep >= 3 ? 'text-[#0F2744] font-bold' : ''}>3. Ringkasan Data</div>
             </div>
           </div>
 
@@ -729,7 +732,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
             <div className="space-y-4 animate-in fade-in">
               <div className="border-b border-gray-100 pb-2">
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-                  <User className="w-5 h-5 text-emerald-600" />
+                  <User className="w-5 h-5 text-[#1D4E89]" />
                   A. Identitas Calon Pemain
                 </h2>
                 <p className="text-xs text-gray-500">
@@ -749,7 +752,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: Muhammad Rayhan Pratama"
                     value={formData.fullName}
                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
 
@@ -764,7 +767,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: Rayhan"
                     value={formData.nickname}
                     onChange={(e) => setFormData({ ...formData, nickname: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
 
@@ -779,7 +782,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: Bandung"
                     value={formData.birthPlace}
                     onChange={(e) => setFormData({ ...formData, birthPlace: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
 
@@ -793,10 +796,10 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     required
                     value={formData.birthDate}
                     onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                   {calculatedAge !== null && (
-                    <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                    <p className="text-[11px] text-[#1D4E89] font-semibold mt-1">
                       Usia saat ini: {calculatedAge} tahun (Tahun kelahiran {calculatedBirthYear})
                     </p>
                   )}
@@ -813,7 +816,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                       onClick={() => setFormData({ ...formData, gender: 'Laki-laki' })}
                       className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                         formData.gender === 'Laki-laki'
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs'
+                          ? 'bg-[#EEF4FB] border-[#2B6CB0] text-[#0F2744] shadow-2xs'
                           : 'bg-gray-50 border-gray-200 text-gray-600'
                       }`}
                     >
@@ -824,7 +827,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                       onClick={() => setFormData({ ...formData, gender: 'Perempuan' })}
                       className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                         formData.gender === 'Perempuan'
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs'
+                          ? 'bg-[#EEF4FB] border-[#2B6CB0] text-[#0F2744] shadow-2xs'
                           : 'bg-gray-50 border-gray-200 text-gray-600'
                       }`}
                     >
@@ -839,7 +842,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     <label className="block text-xs font-bold text-gray-800">
                       Foto Profil Pemain <span className="text-gray-400 font-normal">(Opsional)</span>
                     </label>
-                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold text-[#1D4E89] bg-[#EEF4FB] px-2 py-0.5 rounded-full">
                       Maks. {MAX_PHOTO_SIZE_LABEL}
                     </span>
                   </div>
@@ -860,7 +863,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                           className="hidden"
                         />
                         <div className="px-3 py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 text-center transition flex items-center justify-center gap-1.5 shadow-2xs">
-                          <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                          <Upload className="w-3.5 h-3.5 text-[#1D4E89]" />
                           <span>Pilih Foto ({MAX_PHOTO_SIZE_LABEL})</span>
                         </div>
                       </label>
@@ -888,7 +891,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: Jl. Sukamaju No. 12, Buahbatu, Bandung"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
 
@@ -903,7 +906,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: SD Islam Al-Azhar 36"
                     value={formData.school}
                     onChange={(e) => setFormData({ ...formData, school: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
 
@@ -918,7 +921,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: Kelas 3 SD"
                     value={formData.schoolGrade}
                     onChange={(e) => setFormData({ ...formData, schoolGrade: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -930,7 +933,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
             <div className="space-y-4 animate-in fade-in">
               <div className="border-b border-gray-100 pb-2">
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-emerald-600" />
+                  <Activity className="w-5 h-5 text-[#1D4E89]" />
                   B. Informasi Sepak Bola
                 </h2>
                 <p className="text-xs text-gray-500">
@@ -963,7 +966,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   <select
                     value={formData.primaryPosition}
                     onChange={(e) => setFormData({ ...formData, primaryPosition: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   >
                     <option value="">-- Pilih Posisi Utama --</option>
                     {POSITIONS.map((pos) => (
@@ -982,7 +985,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   <select
                     value={formData.secondaryPosition}
                     onChange={(e) => setFormData({ ...formData, secondaryPosition: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   >
                     <option value="">-- Tidak Ada / Opsional --</option>
                     {POSITIONS.map((pos) => (
@@ -1006,7 +1009,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                         onClick={() => setFormData({ ...formData, dominantFoot: foot })}
                         className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
                           formData.dominantFoot === foot
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs'
+                            ? 'bg-[#EEF4FB] border-[#2B6CB0] text-[#0F2744] shadow-2xs'
                             : 'bg-gray-50 border-gray-200 text-gray-600'
                         }`}
                       >
@@ -1024,7 +1027,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   <select
                     value={formData.playingExperience}
                     onChange={(e) => setFormData({ ...formData, playingExperience: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   >
                     <option value="">-- Pilih Lama Pengalaman --</option>
                     {EXPERIENCE_OPTIONS.map((exp) => (
@@ -1045,7 +1048,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                     placeholder="Contoh: SSB Saswco / Baru pertama ikut"
                     value={formData.previousClub}
                     onChange={(e) => setFormData({ ...formData, previousClub: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 </div>
               </div>
@@ -1057,7 +1060,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
             <div className="space-y-5 animate-in fade-in">
               <div className="border-b border-gray-100 pb-2">
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-                  <Award className="w-5 h-5 text-emerald-600" />
+                  <Award className="w-5 h-5 text-[#1D4E89]" />
                   C. Informasi Tambahan & Ringkasan Data
                 </h2>
                 <p className="text-xs text-gray-500">
@@ -1075,7 +1078,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   placeholder="Catatan kondisi fisik khusus, alergi, riwayat cedera ringan, atau prestasi sepak bola yang pernah diraih..."
                   value={formData.additionalNotes}
                   onChange={(e) => setFormData({ ...formData, additionalNotes: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -1085,7 +1088,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   <h3 className="text-xs font-black text-gray-800 uppercase tracking-wider">
                     Ringkasan Data Pemain
                   </h3>
-                  <span className="text-[11px] text-emerald-700 font-semibold bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                  <span className="text-[11px] text-[#1D4E89] font-semibold bg-[#EEF4FB] px-2.5 py-0.5 rounded-full">
                     Siap Dikirim
                   </span>
                 </div>
@@ -1125,7 +1128,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
 
                   <div className="bg-white p-3 rounded-xl border border-gray-200/80">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">Posisi Utama</span>
-                    <strong className="text-emerald-800">{formData.primaryPosition}</strong>
+                    <strong className="text-[#0F2744]">{formData.primaryPosition}</strong>
                   </div>
 
                   <div className="bg-white p-3 rounded-xl border border-gray-200/80">
@@ -1139,7 +1142,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   </div>
                 </div>
 
-                <div className="p-3 bg-emerald-50/80 rounded-xl border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
+                <div className="p-3 bg-[#EEF4FB]/80 rounded-xl border border-[#C7D8EC] text-[11px] text-[#0F2744] leading-relaxed">
                   <strong>Pernyataan:</strong> Saya menyatakan bahwa data calon pemain yang diisi di atas adalah benar dan akurat. Saya memahami bahwa data ini akan masuk ke antrean verifikasi staf pelatih sebelum resmi diterbitkan Player ID.
                 </div>
               </div>
@@ -1165,7 +1168,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5 ml-auto"
+                className="px-6 py-2.5 bg-[#1D4E89] hover:bg-[#1D4E89] text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5 ml-auto"
               >
                 Lanjutkan
                 <ArrowRight className="w-4 h-4" />
@@ -1175,7 +1178,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleSubmit}
-                className="px-7 py-3 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white text-xs sm:text-sm font-extrabold rounded-2xl shadow-lg transition flex items-center gap-2 ml-auto disabled:opacity-50"
+                className="px-7 py-3 bg-gradient-to-r from-[#0F2744] to-[#1D4E89] hover:from-[#0A1B30] hover:to-[#163C6B] text-white text-xs sm:text-sm font-extrabold rounded-2xl shadow-lg transition flex items-center gap-2 ml-auto disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>

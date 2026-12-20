@@ -8,41 +8,10 @@
       "status": "approved",
       "password": "AdminCastindo2026!",
       "assignedTeamId": "team-b",
-      "sessionToken": "cfa_tok_usr-1_1794301939674_8yy5agq",
+      "sessionToken": "cfa_tok_usr-1_1794496108384_05bcekl",
       "createdAt": "2026-08-01T08:00:00.000Z",
       "approvedAt": "2026-08-01T08:00:00.000Z",
       "approvedBy": "Master Administrator"
-    },
-    {
-      "id": "usr-coach-1794301939695",
-      "name": "Coach Audit Lapangan",
-      "email": "coach.audit.1794301939693@castindo-test.id",
-      "role": "head_coach",
-      "status": "approved",
-      "password": "passwordCoach123",
-      "assignedTeamId": "team-b",
-      "phone": "081234567890",
-      "sessionToken": "cfa_tok_usr-coach-1794301939695_1794301939695_u9mkpaa",
-      "createdAt": "2026-11-10T09:12:19.695Z",
-      "approvedAt": "2026-11-10T09:12:19.695Z",
-      "approvedBy": "Sistem Registrasi Mandiri Pelatih"
-    },
-    {
-      "id": "usr-parent-1794301939706",
-      "name": "Bapak Rian Hidayat",
-      "email": "parent.audit.1794301939703@castindo-test.id",
-      "role": "parent",
-      "status": "approved",
-      "password": "passwordWali123",
-      "phone": "081298765432",
-      "relationship": "Ayah",
-      "linkedPlayerIds": [
-        "CFA-2026-001"
-      ],
-      "sessionToken": "cfa_tok_usr-parent-1794301939706_1794301939706_z99exh3",
-      "createdAt": "2026-11-10T09:12:19.706Z",
-      "approvedAt": "2026-11-10T09:12:19.706Z",
-      "approvedBy": "Sistem Registrasi Terpadu CFA"
     }
   ],
   "teams": [
@@ -79,125 +48,25 @@
   ],
   "players": [
     {
-      "id": "CFA-2026-001",
-      "fullName": "Bagas Hidayat",
-      "nickname": "Bagas Ganteng",
-      "photoUrl": "",
-      "birthDate": "2016-04-10",
-      "birthPlace": "Sidoarjo",
-      "birthYear": 2016,
-      "gender": "Laki-laki",
-      "address": "Jl. Kertajaya Indah No. 45",
-      "school": "SDN Mojo 1",
-      "schoolGrade": "Kelas 3 SD",
-      "joinDate": "2026-11-10",
-      "teamId": "team-a",
-      "primaryPosition": "Bek Sayap Kanan",
-      "secondaryPosition": "",
-      "dominantFoot": "Kanan",
-      "playingExperience": "",
-      "previousClub": "",
-      "additionalNotes": "",
-      "guardianName": "Bapak Rian Hidayat",
-      "guardianContact": "081298765432",
-      "guardianRelation": "Ayah",
-      "status": "active",
-      "createdAt": "2026-11-10T09:12:19.706Z",
-      "updatedAt": "2026-11-10T09:12:19.731Z",
-      "registrationId": "reg-1794301939706-0-n40u"
-    }
-  ],
-  "playerRegistrations": [
-    {
-      "id": "reg-1794301939706-0-n40u",
-      "registrationNumber": "REG-2026-001",
-      "fullName": "Bagas Hidayat",
-      "nickname": "Bagas",
-      "birthPlace": "Surabaya",
-      "birthDate": "2016-04-10",
-      "birthYear": 2016,
-      "gender": "Laki-laki",
-      "photoUrl": "",
-      "address": "",
-      "school": "SDN Mojo 1",
-      "schoolGrade": "",
-      "primaryPosition": "Bek Sayap Kanan",
-      "secondaryPosition": "",
-      "dominantFoot": "Kanan",
-      "playingExperience": "",
-      "previousClub": "",
-      "additionalNotes": "",
-      "parentId": "usr-parent-1794301939706",
-      "guardianName": "Bapak Rian Hidayat",
-      "guardianContact": "081298765432",
-      "guardianRelation": "Ayah",
-      "status": "approved",
-      "assignedTeamId": "team-a",
-      "approvedPlayerId": "CFA-2026-001",
-      "reviewerName": "Sistem Registrasi Terpadu CFA",
-      "reviewedAt": "2026-11-10T09:12:19.706Z",
-      "createdAt": "2026-11-10T09:12:19.706Z",
-      "updatedAt": "2026-11-10T09:12:19.706Z"
-    }
-  ],
-  "trainingSessions": [
-    {
+      "fullName": "Ahmad Fikri Pratama",
+      "nickname": "Fikri",
+      "birthDate": "2016-04-12",
       "teamId": "team-b",
-      "date": "2026-11-10",
-      "startTime": "15:30",
-      "endTime": "17:00",
-      "durationMinutes": 90,
-      "focus": "Passing & First Touch",
-      "targetAgeGroup": "2016-2017",
-      "plannedIntensity": 6,
-      "equipmentNotes": "10 Bola Size 3, 20 Marker Kuning-Biru",
-      "status": "scheduled",
-      "id": "SES-20261110-01",
-      "createdAt": "2026-11-10T09:12:19.701Z"
+      "primaryPosition": "Penyerang (FW)",
+      "jerseyNumber": 17,
+      "parentName": "Bambang Pratama",
+      "parentPhone": "081234567890",
+      "id": "CFA-2026-003",
+      "birthYear": 2016,
+      "createdAt": "2026-11-12T15:08:28.398Z",
+      "updatedAt": "2026-11-12T15:08:28.414Z"
     }
   ],
-  "attendanceRecords": [
-    {
-      "id": "att-SES-20261110-01-CFA-2026-001",
-      "sessionId": "SES-20261110-01",
-      "playerId": "CFA-2026-001",
-      "status": "present",
-      "actualMinutes": 90,
-      "notes": "Bermain sangat aktif",
-      "recordedAt": "2026-11-10T09:12:19.735Z"
-    }
-  ],
-  "trainingLoadRecords": [
-    {
-      "id": "tl-SES-20261110-01-CFA-2026-001",
-      "sessionId": "SES-20261110-01",
-      "playerId": "CFA-2026-001",
-      "sessionDate": "2026-11-10",
-      "actualDurationMinutes": 90,
-      "rpe": 6,
-      "trainingLoad": 540,
-      "recordedAt": "2026-11-10T09:12:19.740Z",
-      "playerResponseNotes": "Adaptasi fisik baik"
-    }
-  ],
-  "evaluations": [
-    {
-      "playerId": "CFA-2026-001",
-      "evaluationDate": "2026-11-10",
-      "evaluationPeriod": "Bulan 1",
-      "ratings": {
-        "ballMastery": 3,
-        "firstTouch": 3,
-        "shortPassing": 3,
-        "dribbling1v1": 4,
-        "spatialAwareness": 3
-      },
-      "coachNotes": "Karakter 1v1 berani, terus pertahankan.",
-      "publishedToParents": true,
-      "id": "eval-1794301939744-260",
-      "createdAt": "2026-11-10T09:12:19.744Z"
-    }
-  ],
+  "playerRegistrations": [],
+  "trainingSessions": [],
+  "attendanceRecords": [],
+  "trainingLoadRecords": [],
+  "evaluations": [],
   "motorTests": [
     {
       "id": "t-sprint10m",
@@ -282,17 +151,15 @@
   ],
   "motorTestResults": [
     {
-      "playerId": "CFA-2026-001",
-      "testId": "t-sprint10m",
-      "testName": "10m Acceleration Sprint",
-      "testDate": "2026-11-10",
-      "rawValue": 2.15,
+      "playerId": "CFA-2026-003",
+      "testId": "test-agility-illinois",
+      "testDate": "2026-11-12",
+      "score": 18.25,
       "unit": "detik",
-      "score": 85,
-      "interpretation": "Sangat Cepat",
-      "publishedToParents": true,
-      "id": "mtr-1794301939749-285",
-      "createdAt": "2026-11-10T09:12:19.749Z"
+      "evaluationCycleWeeks": 4,
+      "notes": "Kelincahan luar biasa saat merubah arah gerak",
+      "id": "mtr-1794496108408-399",
+      "createdAt": "2026-11-12T15:08:28.408Z"
     }
   ],
   "ltadGoals": [],
@@ -300,106 +167,12 @@
   "matches": [],
   "parentInviteCodes": [],
   "parentLinkRequests": [],
-  "parentAuditLogs": [
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "LINK_APPROVED",
-      "fieldChanged": "Registrasi Akun Wali & Atlet",
-      "oldValue": "-",
-      "newValue": "ID CFA-2026-001 (Bagas Hidayat) - Bek Sayap Kanan",
-      "notes": "Pendaftaran mandiri akun wali terpadu (anak ke-1 dari 1)",
-      "id": "log-1794301939706-al23",
-      "timestamp": "2026-11-10T09:12:19.706Z"
-    },
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "UPDATE_BASIC_INFO",
-      "fieldChanged": "nickname",
-      "oldValue": "Bagas",
-      "newValue": "Bagas Ganteng",
-      "notes": "Diperbarui langsung oleh orang tua/wali",
-      "id": "log-1794301939719-0pd1",
-      "timestamp": "2026-11-10T09:12:19.719Z"
-    },
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "UPDATE_BASIC_INFO",
-      "fieldChanged": "address",
-      "oldValue": "-",
-      "newValue": "Jl. Kertajaya Indah No. 45",
-      "notes": "Diperbarui langsung oleh orang tua/wali",
-      "id": "log-1794301939719-dbmj",
-      "timestamp": "2026-11-10T09:12:19.719Z"
-    },
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "UPDATE_BASIC_INFO",
-      "fieldChanged": "schoolGrade",
-      "oldValue": "-",
-      "newValue": "Kelas 3 SD",
-      "notes": "Diperbarui langsung oleh orang tua/wali",
-      "id": "log-1794301939719-v7ov",
-      "timestamp": "2026-11-10T09:12:19.719Z"
-    },
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "REQUEST_IDENTITY_CHANGE",
-      "fieldChanged": "birthPlace",
-      "oldValue": "Surabaya",
-      "newValue": "Sidoarjo",
-      "notes": "Alasan pengajuan: Koreksi sesuai akta kelahiran asli",
-      "id": "log-1794301939725-mkrh",
-      "timestamp": "2026-11-10T09:12:19.725Z"
-    },
-    {
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "action": "APPROVE_IDENTITY_CHANGE",
-      "fieldChanged": "birthPlace",
-      "oldValue": "Surabaya",
-      "newValue": "Sidoarjo",
-      "notes": "Disetujui dan diperbarui resmi oleh Mohammad Wildan Kemal Pasha",
-      "id": "log-1794301939731-0ry3",
-      "timestamp": "2026-11-10T09:12:19.731Z"
-    }
-  ],
-  "childIdentityChangeRequests": [
-    {
-      "id": "icr-1794301939725-45r6",
-      "parentId": "usr-parent-1794301939706",
-      "parentName": "Bapak Rian Hidayat",
-      "playerId": "CFA-2026-001",
-      "playerName": "Bagas Hidayat",
-      "field": "birthPlace",
-      "currentValue": "Surabaya",
-      "proposedValue": "Sidoarjo",
-      "reason": "Koreksi sesuai akta kelahiran asli",
-      "status": "approved",
-      "createdAt": "2026-11-10T09:12:19.725Z",
-      "reviewedAt": "2026-11-10T09:12:19.731Z",
-      "reviewedBy": "Mohammad Wildan Kemal Pasha"
-    }
-  ],
+  "parentAuditLogs": [],
+  "childIdentityChangeRequests": [],
   "meta": {
-    "lastUpdated": "2026-11-10T09:12:19.749Z",
+    "lastUpdated": "2026-11-12T15:08:28.431Z",
     "version": "1.0.0",
-    "adminSetupCompleted": true
+    "adminSetupCompleted": true,
+    "versionNumber": 22
   }
 }

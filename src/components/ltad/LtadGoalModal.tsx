@@ -69,6 +69,9 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
     goalToEdit?.evidenceNotes || ''
   );
   const [nextGoal, setNextGoal] = useState<string>(goalToEdit?.nextGoal || '');
+  const [publishedToParents, setPublishedToParents] = useState<boolean>(
+    goalToEdit?.publishedToParents ?? false
+  );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
         setStatus(goalToEdit.status || 'Berjalan');
         setEvidenceNotes(goalToEdit.evidenceNotes || '');
         setNextGoal(goalToEdit.nextGoal || '');
+        setPublishedToParents(goalToEdit.publishedToParents ?? false);
       } else {
         setPlayerId(defaultPlayerId || activePlayers[0]?.id || '');
         setDomain('Teknik');
@@ -102,6 +106,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
         setStatus('Berjalan');
         setEvidenceNotes('');
         setNextGoal('');
+        setPublishedToParents(false); // Default to Draft Internal
       }
       setError(null);
     }
@@ -137,6 +142,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
           status,
           evidenceNotes: evidenceNotes.trim(),
           nextGoal: nextGoal.trim(),
+          publishedToParents,
         },
         goalToEdit?.id
       );
@@ -154,19 +160,19 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <TrendingUp className="w-5 h-5 text-emerald-400" />
+            <TrendingUp className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? 'Edit Target Perkembangan LTAD' : 'Tetapkan Target LTAD Baru'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Long-Term Athlete Development • Siklus Evaluasi 4–8 Minggu
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800">
+          <button onClick={onClose} className="p-1 rounded-lg text-[#DCE8F8] hover:bg-[#0F2744]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -185,7 +191,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               <select
                 value={playerId}
                 onChange={(e) => setPlayerId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
                 {activePlayers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -200,7 +206,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               <select
                 value={domain}
                 onChange={(e) => setDomain(e.target.value as LtadDomain)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-semibold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold"
               >
                 {DOMAINS.map((d) => (
                   <option key={d} value={d}>
@@ -219,7 +225,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
                 required
                 value={setDate}
                 onChange={(e) => setSetDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -230,7 +236,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
                 required
                 value={reviewDate}
                 onChange={(e) => setReviewDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-semibold text-emerald-900"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold text-[#0F2744]"
               />
             </div>
 
@@ -239,7 +245,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as LtadStatus)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
                 {STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -258,19 +264,19 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               placeholder="Contoh: Pemain hanya nyaman menendang dengan kaki kanan, enggan mencoba kaki kiri dalam pertandingan..."
               value={baseline}
               onChange={(e) => setBaseline(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-emerald-900 mb-1">Target Perkembangan Individual *</label>
+            <label className="block font-semibold text-[#0F2744] mb-1">Target Perkembangan Individual *</label>
             <textarea
               rows={2}
               required
               placeholder="Contoh: Mampu melakukan minimal 3 passing mendatar kaki kiri yang akurat dalam situasi internal game 7v7..."
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -282,7 +288,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
                 placeholder="Contoh: Frekuensi operan sukses kaki kiri terlihat dalam evaluasi pelatih..."
                 value={indicator}
                 onChange={(e) => setIndicator(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -293,7 +299,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
                 placeholder="Contoh: Passing wall-kick 10 menit, rondo wajib 2 sentuhan..."
                 value={supportingDrills}
                 onChange={(e) => setSupportingDrills(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -305,7 +311,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               placeholder="Contoh: Pada sesi tanggal 30 Sep, Alif berhasil mengumpan dengan kaki kiri 2 kali di bawah tekanan lawan..."
               value={evidenceNotes}
               onChange={(e) => setEvidenceNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -316,8 +322,28 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
               placeholder="Contoh: Dribble slalom marker menggunakan kaki kiri secara stabil..."
               value={nextGoal}
               onChange={(e) => setNextGoal(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
+          </div>
+
+          {/* Publication to Parents Toggle */}
+          <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC]">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={publishedToParents}
+                onChange={(e) => setPublishedToParents(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#1D4E89] focus:ring-[#1D4E89]"
+              />
+              <div className="text-xs">
+                <span className="font-bold text-[#0F2744] block">
+                  Publikasikan Target LTAD ke Portal Orang Tua / Wali Murid
+                </span>
+                <span className="text-gray-600 leading-relaxed block">
+                  Jika tidak dicentang, target LTAD ini disimpan sebagai draft internal pelatih dan belum tampil di laporan wali.
+                </span>
+              </div>
+            </label>
           </div>
 
           <div className="pt-3 border-t border-gray-200 flex justify-end space-x-2">
@@ -331,7 +357,7 @@ export const LtadGoalModal: React.FC<LtadGoalModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg font-bold hover:bg-[#0F2744] shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Target LTAD'}</span>

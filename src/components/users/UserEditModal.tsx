@@ -14,6 +14,7 @@ import {
   Link,
   Check,
   AlertCircle,
+  Crop,
 } from 'lucide-react';
 import { User, UserRole } from '../../types/database.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
@@ -22,9 +23,12 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_LABEL,
   formatFileSize,
-  processAndCompressImage,
+  readFileAsDataUrl,
+  validateCustomImageUrl,
 } from '../../utils/imageUtils.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 import { ConfirmModal } from '../common/ConfirmModal.tsx';
+import { PhotoCropModal } from '../common/PhotoCropModal.tsx';
 
 interface UserEditModalProps {
   isOpen: boolean;
@@ -51,7 +55,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<UserRole>('admin');
-  const [assignedTeamId, setAssignedTeamId] = useState('team-b');
+  const [assignedTeamId, setAssignedTeamId] = useState('all');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [showUrlInput, setShowUrlInput] = useState(false);
@@ -62,13 +66,16 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeleteLoading, setIsDeleteLoading] = useState(false);
+  const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
+  const [cropOriginalSize, setCropOriginalSize] = useState<number | undefined>(undefined);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
 
   useEffect(() => {
     if (activeUser && !isNewUserMode) {
       setName(activeUser.name || '');
       setEmail(activeUser.email || '');
       setRole(activeUser.role || 'admin');
-      setAssignedTeamId(activeUser.assignedTeamId || 'team-b');
+      setAssignedTeamId(activeUser.assignedTeamId || 'all');
       setAvatarUrl(activeUser.avatarUrl || '');
       setCustomUrlInput('');
       setShowUrlInput(false);
@@ -78,42 +85,49 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Handle local image file upload from device / mobile gallery with auto compression up to 10MB
+  // Handle local image file upload from device / mobile gallery -> opens interactive cropper
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     try {
-      const result = await processAndCompressImage(file, {
-        maxWidth: 1000,
-        maxHeight: 1000,
-        quality: 0.85,
-        maxSizeBytes: MAX_PHOTO_SIZE_BYTES, // 10MB
-      });
-      setAvatarUrl(result.dataUrl);
-      setUploadNotice(
-        `Foto profil berhasil dimuat & dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)})!`
-      );
-      setTimeout(() => setUploadNotice(null), 4000);
+      const rawDataUrl = await readFileAsDataUrl(file, MAX_PHOTO_SIZE_BYTES);
+      setCropSourceUrl(rawDataUrl);
+      setCropOriginalSize(file.size);
+      setIsCropModalOpen(true);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal memproses file foto.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal memproses file foto.'));
     } finally {
       e.target.value = '';
     }
   };
 
   const handleApplyCustomUrl = () => {
-    if (customUrlInput.trim()) {
-      setAvatarUrl(customUrlInput.trim());
-      setShowUrlInput(false);
-      setUploadNotice('URL foto berhasil diterapkan!');
-      setTimeout(() => setUploadNotice(null), 3000);
+    if (!customUrlInput.trim()) return;
+    const check = validateCustomImageUrl(customUrlInput);
+    if (!check.valid) {
+      setErrorMsg(check.reason || 'URL foto profil tidak valid.');
+      return;
     }
+    setErrorMsg(null);
+    setAvatarUrl(check.normalized);
+    setShowUrlInput(false);
+    setUploadNotice('URL foto berhasil diterapkan!');
+    setTimeout(() => setUploadNotice(null), 3000);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    if (isNewUserMode && !email.trim()) {
+      setErrorMsg('Email Google calon pelatih/staf wajib diisi untuk verifikasi peran otomatis.');
+      return;
+    }
+    const avatarCheck = validateCustomImageUrl(avatarUrl);
+    if (!avatarCheck.valid) {
+      setErrorMsg(avatarCheck.reason || 'URL foto profil tidak valid.');
+      return;
+    }
 
     setIsSubmitting(true);
     setSuccessMsg(null);
@@ -123,15 +137,16 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       if (isNewUserMode) {
         const created = await createUser({
           name: name.trim(),
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           role,
           assignedTeamId,
           avatarUrl: avatarUrl.trim() || undefined,
         });
-        loginAs(created.id);
         setSelectedUserId(created.id);
         setIsNewUserMode(false);
-        setSuccessMsg('Profil baru berhasil ditambahkan dan disimpan!');
+        setSuccessMsg(
+          'Undangan/profil staf berhasil disimpan ke Firebase! Saat pemilik email login dengan Google, akses staf aktif otomatis.'
+        );
       } else if (activeUser) {
         await updateUser(activeUser.id, {
           name: name.trim(),
@@ -149,7 +164,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       }, 900);
     } catch (err: any) {
       console.error(err);
-      setErrorMsg('Gagal menyimpan profil: ' + (err.message || 'Terjadi kesalahan'));
+      setErrorMsg(`Gagal menyimpan profil: ${formatUserErrorMessage(err)}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -177,7 +192,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       setIsDeleteConfirmOpen(false);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal menghapus profil');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal menghapus profil'));
     } finally {
       setIsDeleteLoading(false);
     }
@@ -187,23 +202,23 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-6 animate-in fade-in zoom-in-95">
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-emerald-950 via-emerald-900 to-green-950 text-white flex items-center justify-between border-b border-emerald-800">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0A1B30] via-[#0F2744] to-[#15365E] text-white flex items-center justify-between border-b border-[#1C3D63]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-emerald-300">
+            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#BFDBFE]">
               <UserIcon className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white tracking-wide">
                 {isNewUserMode ? 'Tambah Profil Pelatih Baru' : 'Edit Profil Pelatih / Pengguna'}
               </h2>
-              <p className="text-xs text-emerald-300">
+              <p className="text-xs text-[#BFDBFE]">
                 Ubah nama, email, jabatan, penugasan tim, dan foto profil Anda
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-emerald-300 hover:text-white hover:bg-white/10 transition"
+            className="p-1.5 rounded-xl text-[#BFDBFE] hover:text-white hover:bg-white/10 transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -228,8 +243,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           )}
 
           {successMsg && (
-            <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="p-3 bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] font-bold rounded-xl flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#1D4E89] shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -255,9 +270,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     setName('');
                     setEmail('');
                     setRole('head_coach');
+                    setAssignedTeamId('all');
                     setAvatarUrl('');
                   }}
-                  className="text-emerald-700 font-bold hover:underline flex items-center gap-1 text-[11px]"
+                  className="text-[#1D4E89] font-bold hover:underline flex items-center gap-1 text-[11px]"
                 >
                   <Plus className="w-3.5 h-3.5" /> Tambah Baru
                 </button>
@@ -276,12 +292,12 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         setName(u.name);
                         setEmail(u.email);
                         setRole(u.role);
-                        setAssignedTeamId(u.assignedTeamId || 'team-b');
+                        setAssignedTeamId(u.assignedTeamId || 'all');
                         setAvatarUrl(u.avatarUrl || '');
                       }}
                       className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-2 transition ${
                         isActive
-                          ? 'bg-emerald-850 text-white shadow-sm ring-2 ring-emerald-600'
+                          ? 'bg-[#0F2744] text-white shadow-sm ring-2 ring-[#1D4E89]'
                           : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                       }`}
                     >
@@ -292,7 +308,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           className="w-5 h-5 rounded-full object-cover border border-white/20"
                         />
                       ) : (
-                        <div className="w-5 h-5 rounded-full bg-emerald-700 text-white flex items-center justify-center text-[9px] font-bold">
+                        <div className="w-5 h-5 rounded-full bg-[#1D4E89] text-white flex items-center justify-center text-[9px] font-bold">
                           {(u.name || 'U').charAt(0).toUpperCase()}
                         </div>
                       )}
@@ -302,7 +318,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 })}
 
                 {isNewUserMode && (
-                  <span className="px-3 py-1.5 rounded-xl font-bold text-xs bg-emerald-600 text-white flex items-center gap-1">
+                  <span className="px-3 py-1.5 rounded-xl font-bold text-xs bg-[#1D4E89] text-white flex items-center gap-1">
                     <Plus className="w-3.5 h-3.5" /> Mode Profil Baru
                   </span>
                 )}
@@ -319,7 +335,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             <div className="flex flex-col sm:flex-row items-center gap-4">
               {/* Avatar Preview */}
               <div className="relative group shrink-0">
-                <div className="w-20 h-20 rounded-2xl border-2 border-emerald-500 overflow-hidden shadow-md bg-white flex items-center justify-center">
+                <div className="w-20 h-20 rounded-2xl border-2 border-[#2B6CB0] overflow-hidden shadow-md bg-white flex items-center justify-center">
                   {avatarUrl ? (
                     <img
                       src={avatarUrl}
@@ -333,7 +349,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     </div>
                   )}
                 </div>
-                <div className="absolute -bottom-1 -right-1 p-1 bg-emerald-600 text-white rounded-full shadow-xs">
+                <div className="absolute -bottom-1 -right-1 p-1 bg-[#1D4E89] text-white rounded-full shadow-xs">
                   <Camera className="w-3.5 h-3.5" />
                 </div>
               </div>
@@ -352,7 +368,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-xs transition flex items-center gap-2"
+                    className="px-3.5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-xl font-bold text-xs shadow-xs transition flex items-center gap-2"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Unggah Foto Sendiri (Maks. {MAX_PHOTO_SIZE_LABEL})</span>
@@ -368,18 +384,32 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   </button>
 
                   {avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAvatarUrl('');
-                        setUploadNotice('Foto profil dikosongkan.');
-                        setTimeout(() => setUploadNotice(null), 3000);
-                      }}
-                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-semibold text-xs transition flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus Foto</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCropSourceUrl(avatarUrl);
+                          setCropOriginalSize(undefined);
+                          setIsCropModalOpen(true);
+                        }}
+                        className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl font-semibold text-xs transition flex items-center gap-1"
+                      >
+                        <Crop className="w-3.5 h-3.5" />
+                        <span>Crop &amp; Posisi</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarUrl('');
+                          setUploadNotice('Foto profil dikosongkan.');
+                          setTimeout(() => setUploadNotice(null), 3000);
+                        }}
+                        className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-semibold text-xs transition flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus Foto</span>
+                      </button>
+                    </>
                   )}
                 </div>
 
@@ -394,12 +424,12 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       placeholder="https://contoh.com/foto.jpg"
                       value={customUrlInput}
                       onChange={(e) => setCustomUrlInput(e.target.value)}
-                      className="flex-1 px-3 py-1.5 bg-white border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500"
+                      className="flex-1 px-3 py-1.5 bg-white border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89]"
                     />
                     <button
                       type="button"
                       onClick={handleApplyCustomUrl}
-                      className="px-3 py-1.5 bg-emerald-800 text-white font-bold rounded-xl text-xs"
+                      className="px-3 py-1.5 bg-[#0F2744] text-white font-bold rounded-xl text-xs"
                     >
                       Terapkan
                     </button>
@@ -420,7 +450,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               placeholder="Contoh: Mohammad Wildan Kemal Pasha"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -431,7 +461,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               placeholder="Contoh: sukriwil04@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -445,7 +475,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-bold text-gray-800 focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-bold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
                   <option value="admin">Administrator (Akses Penuh)</option>
                   <option value="head_coach">Head Coach (Pelatih Utama)</option>
@@ -466,8 +496,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 <select
                   value={assignedTeamId}
                   onChange={(e) => setAssignedTeamId(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
+                  <option value="all">Semua Kelompok Tim (Akademi)</option>
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -476,7 +507,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 </select>
               ) : (
                 <div className="w-full px-3 py-2 bg-gray-100 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700">
-                  {teams.find((t) => t.id === assignedTeamId)?.name || 'Castindo Tim B'}
+                  {!assignedTeamId || assignedTeamId === 'all'
+                    ? 'Semua Kelompok Tim (Akademi)'
+                    : teams.find((t) => t.id === assignedTeamId)?.name || assignedTeamId}
                 </div>
               )}
             </div>
@@ -508,7 +541,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex items-center space-x-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl shadow-md transition disabled:opacity-50"
+                className="inline-flex items-center space-x-1.5 px-5 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-xl shadow-md transition disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Profil'}</span>
@@ -527,6 +560,27 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         isLoading={isDeleteLoading}
         onConfirm={handleConfirmDelete}
         onClose={() => setIsDeleteConfirmOpen(false)}
+      />
+
+      <PhotoCropModal
+        isOpen={isCropModalOpen}
+        sourceUrl={cropSourceUrl}
+        title="Crop & Atur Posisi Foto Profil"
+        aspectRatio={1}
+        maxWidth={800}
+        maxHeight={800}
+        originalSize={cropOriginalSize}
+        onApply={(result) => {
+          setAvatarUrl(result.dataUrl);
+          setUploadNotice(
+            `Foto profil berhasil dicrop & dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)})!`
+          );
+          setTimeout(() => setUploadNotice(null), 4000);
+        }}
+        onClose={() => {
+          setIsCropModalOpen(false);
+          setCropSourceUrl(null);
+        }}
       />
     </div>
   );

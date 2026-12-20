@@ -18,6 +18,8 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
 import { calculateAgeGroup } from '../../utils/ageGroup.ts';
 import { DominantFoot, Player, PlayerRegistration } from '../../types/database.ts';
+import { validateBirthDate } from '../../utils/formatters.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface ParentRegistrationViewProps {
   onBackToHome: () => void;
@@ -90,11 +92,18 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
   onOpenPrivacyTerms,
   onRegistrationComplete,
 }) => {
-  const { registerParentWithAthlete, activateUserSession } = useAuth();
+  const {
+    registerParentWithAthlete,
+    activateUserSession,
+    connectGoogleForRegistration,
+    setDeferAuthRedirect,
+    firebaseUser,
+  } = useAuth();
   const { injectRegisteredPlayerAndUser } = useData();
 
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -107,14 +116,35 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
   } | null>(null);
 
   // Parent Form State
-  const [parentName, setParentName] = useState('');
-  const [parentEmail, setParentEmail] = useState('');
+  const [parentName, setParentName] = useState(() => firebaseUser?.displayName || '');
+  const [parentEmail, setParentEmail] = useState(() => firebaseUser?.email || '');
   const [parentPhone, setParentPhone] = useState('');
   const [relationship, setRelationship] = useState('Ayah');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
+
+  React.useEffect(() => {
+    setDeferAuthRedirect(true);
+    return () => {
+      setDeferAuthRedirect(false);
+    };
+  }, []);
+
+  const handleConnectGoogle = async () => {
+    setErrorMessage(null);
+    setIsConnectingGoogle(true);
+    try {
+      const fbUser = await connectGoogleForRegistration();
+      if (fbUser.email) setParentEmail(fbUser.email);
+      if (!parentName.trim() && fbUser.displayName) setParentName(fbUser.displayName);
+    } catch (err: any) {
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal menghubungkan akun Google.'));
+    } finally {
+      setIsConnectingGoogle(false);
+    }
+  };
 
   // Multiple Athletes State (Max 4)
   const [athletes, setAthletes] = useState<AthleteInput[]>([createDefaultAthlete()]);
@@ -155,14 +185,14 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
     }
     const cleanEmail = parentEmail.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMessage('Email aktif yang valid wajib diisi untuk verifikasi akun.');
+      setErrorMessage('Email aktif yang valid wajib diisi atau hubungkan langsung dengan Akun Google.');
       return;
     }
-    if (!password || password.length < 6) {
+    if (!firebaseUser && password && password.length < 6) {
       setErrorMessage('Kata sandi minimal 6 karakter.');
       return;
     }
-    if (password !== confirmPassword) {
+    if (!firebaseUser && password && password !== confirmPassword) {
       setErrorMessage('Konfirmasi kata sandi tidak cocok.');
       return;
     }
@@ -189,9 +219,10 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
         setErrorMessage(`Nama panggilan untuk ${childName} wajib diisi.`);
         return;
       }
-      if (!child.birthDate) {
+      const birthCheck = validateBirthDate(child.birthDate);
+      if (!birthCheck.valid) {
         setActiveChildIndex(i);
-        setErrorMessage(`Tanggal lahir untuk ${childName} wajib diisi.`);
+        setErrorMessage(`${birthCheck.reason || 'Tanggal lahir tidak valid'} (${childName}).`);
         return;
       }
     }
@@ -263,12 +294,15 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
         token: result.token,
       });
 
-      // Synchronously inject all registered players into DataContext
-      injectRegisteredPlayerAndUser(createdPlayers, result.user);
+      // Synchronously inject registered pending registrations and user into DataContext
+      injectRegisteredPlayerAndUser(createdPlayers, result.user, createdRegistrations);
       setCurrentStep(4);
     } catch (err: any) {
       setErrorMessage(
-        err.message || 'Terjadi kesalahan saat menyimpan data registrasi. Silakan coba lagi.'
+        formatUserErrorMessage(
+          err,
+          'Terjadi kesalahan saat menyimpan data registrasi. Silakan coba lagi.'
+        )
       );
     } finally {
       setIsSubmitting(false);
@@ -282,7 +316,7 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 relative font-sans">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 relative font-sans overflow-x-hidden">
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-500/10 blur-[130px] rounded-full pointer-events-none" />
 
       {/* Top Breadcrumb */}
@@ -307,13 +341,17 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
           {/* Header Title & Progress Indicator */}
           <div className="p-6 sm:p-8 bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border-b border-slate-800">
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-12 h-12 rounded-xl bg-white p-1 border border-emerald-500/30 flex items-center justify-center shrink-0 shadow-sm">
-                <img
-                  src="/logo.png"
-                  alt="Castindo Football Academy"
-                  className="w-full h-full object-contain"
-                />
-              </div>
+              <img
+                src="/isdn-logo.png"
+                alt="ISDN"
+                className="h-7 sm:h-8 w-auto object-contain shrink-0"
+              />
+              <span className="h-7 w-px bg-white/20 shrink-0" aria-hidden="true" />
+              <img
+                src="/logo.png"
+                alt="Castindo Football Academy"
+                className="w-10 h-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
+              />
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-xl sm:text-2xl font-black text-white">
@@ -321,7 +359,7 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                   </h1>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Castindo Football Academy · 1 Akun Orang Tua Dapat Mendaftarkan Hingga Maksimal 4 Anak
+                  ISDN TRAINING MONITORING · CASTINDO FOOTBALL ACADEMY · Hingga 4 Anak
                 </p>
               </div>
             </div>
@@ -372,8 +410,45 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                 <div className="mb-2">
                   <h2 className="text-base font-bold text-white">Bagian 1 — Informasi Akun Orang Tua / Wali</h2>
                   <p className="text-xs text-slate-400">
-                    Akun ini digunakan untuk memantau rekam jejak hasil tes fisik dan evaluasi pelatih (dapat mendaftarkan hingga maksimal 4 anak).
+                    Akun ini digunakan untuk memantau rekam jejak hasil tes fisik dan evaluasi pelatih (tersimpan di Firebase Cloud & dapat mendaftarkan hingga 4 anak).
                   </p>
+                </div>
+
+                {/* Firebase Google Account Linker */}
+                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-white block">
+                        Verifikasi Akun Google (Firebase Cloud)
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {firebaseUser?.email
+                          ? `Terhubung dengan ${firebaseUser.email}`
+                          : 'Hubungkan akun Google agar data anak tersinkronisasi di HP & Laptop.'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleConnectGoogle}
+                      disabled={isConnectingGoogle}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${
+                        firebaseUser?.email
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-white hover:bg-slate-100 text-slate-900 shadow-md'
+                      }`}
+                    >
+                      {isConnectingGoogle ? (
+                        <span>Menghubungkan...</span>
+                      ) : firebaseUser?.email ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          <span>Google Terhubung</span>
+                        </>
+                      ) : (
+                        <span>Hubungkan Akun Google</span>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -393,15 +468,18 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Email Aktif <span className="text-red-400">*</span>
+                      Email Google Aktif <span className="text-red-400">*</span>
                     </label>
                     <input
                       type="email"
                       required
                       value={parentEmail}
                       onChange={(e) => setParentEmail(e.target.value)}
-                      placeholder="wali@example.com"
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
+                      readOnly={Boolean(firebaseUser?.email)}
+                      placeholder="wali@gmail.com"
+                      className={`w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500 ${
+                        firebaseUser?.email ? 'opacity-80 cursor-not-allowed' : ''
+                      }`}
                     />
                   </div>
 
@@ -442,44 +520,44 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Kata Sandi <span className="text-red-400">*</span>
-                    </label>
-                    <div className="relative">
+                {!firebaseUser && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Kata Sandi Cadangan (Opsional jika pakai Google)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Minimal 6 karakter"
+                          className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500 pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Konfirmasi Kata Sandi
+                      </label>
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimal 6 karakter"
-                        className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500 pr-10"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Ketik ulang kata sandi"
+                        className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
                     </div>
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Konfirmasi Kata Sandi <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Ketik ulang kata sandi"
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
+                )}
 
                 {/* Terms Agreement Checkbox */}
                 <div className="pt-2">
@@ -897,7 +975,7 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                 {/* Submission Confirmation notice */}
                 <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
                   <p>
-                    Saat tombol <strong className="text-white">"Kirim Pendaftaran ({athletes.length} Atlet)"</strong> ditekan, akun wali dan seluruh data {athletes.length} atlet akan langsung dibuat serta terhubung secara otomatis di database resmi CFA.
+                    Saat tombol <strong className="text-white">"Kirim Pendaftaran ({athletes.length} Atlet)"</strong> ditekan, akun wali dan seluruh {athletes.length} berkas pengajuan atlet akan dikirim ke Administrator CFA untuk diverifikasi sebelum profil pemain diaktifkan.
                   </p>
                 </div>
 
@@ -936,7 +1014,7 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
               </div>
             )}
 
-            {/* STEP 4: KONFIRMASI PENDAFTARAN SUKSES - SATU ALUR LANGSUNG AKTIF */}
+            {/* STEP 4: KONFIRMASI PENGAJUAN PENDAFTARAN SUKSES */}
             {currentStep === 4 && successData && (
               <div className="space-y-6 text-center py-4">
                 <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/10">
@@ -946,40 +1024,42 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                 <div>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider mb-2">
                     <Sparkles className="w-3.5 h-3.5" />
-                    Pendaftaran Berhasil · {successData.players.length} Anak Terdaftar
+                    Pengajuan Terkirim · {successData.registrations.length} Pendaftaran Atlet
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-black text-white">
-                    {successData.players.length === 1 ? 'Pemain Berhasil Terdaftar di CFA!' : `${successData.players.length} Pemain Berhasil Terdaftar di CFA!`}
+                    {successData.registrations.length === 1
+                      ? 'Pengajuan Pendaftaran Atlet Diterima!'
+                      : `${successData.registrations.length} Pengajuan Pendaftaran Atlet Diterima!`}
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-xl mx-auto leading-relaxed">
-                    Data seluruh pemain telah <span className="text-emerald-400 font-semibold">langsung masuk ke database resmi pemain akademi</span> dan terhubung ke akun wali Anda. Akun Anda dapat memantau hingga 4 anak sekaligus.
+                    Data calon pemain telah tersimpan dengan status <span className="text-amber-300 font-semibold">Menunggu Verifikasi Administrator</span>. Setelah disetujui admin dan ditempatkan ke tim, profil atlet aktif akan langsung muncul di Portal Wali Anda.
                   </p>
                 </div>
 
-                {/* List of Registered Players */}
+                {/* List of Submitted Registrations */}
                 <div className="space-y-3 max-w-2xl mx-auto text-left">
-                  {successData.players.map((player, idx) => {
-                    const reg = successData.registrations[idx] || successData.registrations[0];
-                    const isItemCopied = copiedId === player.id;
+                  {successData.registrations.map((reg, idx) => {
+                    const regNo = reg.registrationNumber || reg.id;
+                    const isItemCopied = copiedId === regNo;
                     return (
                       <div
-                        key={player.id}
+                        key={reg.id}
                         className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-emerald-500/30 space-y-3 shadow-xl"
                       >
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
                           <div>
                             <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
-                              Anak ke-{idx + 1} · ID Atlet Resmi
+                              Anak ke-{idx + 1} · Nomor Registrasi
                             </span>
                             <div className="flex items-center gap-2 mt-0.5">
                               <span className="text-base sm:text-lg font-black text-emerald-400 font-mono">
-                                {player.id}
+                                {regNo}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => copyToClipboard(player.id)}
+                                onClick={() => copyToClipboard(regNo)}
                                 className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-                                title="Salin ID Atlet"
+                                title="Salin Nomor Registrasi"
                               >
                                 {isItemCopied ? (
                                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -991,12 +1071,12 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                           </div>
 
                           <div className="text-right">
-                            <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
-                              No. Registrasi
+                            <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
+                              Status Verifikasi
                             </span>
-                            <p className="text-xs font-bold text-slate-300 font-mono mt-0.5">
-                              {reg?.registrationNumber || `REG-${player.id}`}
-                            </p>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold mt-1">
+                              Menunggu Verifikasi Admin
+                            </span>
                           </div>
                         </div>
 
@@ -1004,27 +1084,27 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                           <div>
                             <span className="text-slate-400 block text-[11px]">Nama Lengkap & Panggilan:</span>
                             <span className="font-bold text-white block mt-0.5">
-                              {player.fullName}
+                              {reg.fullName}
                             </span>
-                            <span className="text-[11px] text-slate-400">Panggilan: {player.nickname}</span>
+                            <span className="text-[11px] text-slate-400">Panggilan: {reg.nickname}</span>
                           </div>
 
                           <div>
-                            <span className="text-slate-400 block text-[11px]">Kelompok Umur & Tim:</span>
+                            <span className="text-slate-400 block text-[11px]">Kelompok Umur & Rekomendasi Tim:</span>
                             <span className="font-bold text-emerald-300 block mt-0.5">
-                              {calculateAgeGroup(player.birthDate)?.recommendedTeamName || (player.teamId === 'team-b' ? 'Tim B (U-8/U-9)' : 'Tim A (U-9/U-10)')}
+                              {calculateAgeGroup(reg.birthDate)?.recommendedTeamName || reg.ageGroupCategory || '-'}
                             </span>
                             <span className="text-[11px] text-slate-400">
-                              Lahir: {player.birthDate}
+                              Lahir: {reg.birthDate}
                             </span>
                           </div>
 
                           <div>
                             <span className="text-slate-400 block text-[11px]">Posisi & Kaki Dominan:</span>
                             <span className="font-medium text-slate-200 block mt-0.5">
-                              {player.primaryPosition}
+                              {reg.primaryPosition}
                             </span>
-                            <span className="text-[11px] text-slate-400">Kaki: {player.dominantFoot}</span>
+                            <span className="text-[11px] text-slate-400">Kaki: {reg.dominantFoot}</span>
                           </div>
                         </div>
                       </div>
@@ -1035,11 +1115,11 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                 {/* Quota Info Box */}
                 <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 max-w-xl mx-auto text-xs text-slate-400">
                   <p>
-                    <strong className="text-white">Status Kuota Anak:</strong> Anda telah mendaftarkan{' '}
-                    <span className="text-emerald-400 font-bold">{successData.players.length}</span> dari batas maksimal{' '}
+                    <strong className="text-white">Status Kuota Anak:</strong> Anda telah mengajukan{' '}
+                    <span className="text-emerald-400 font-bold">{successData.registrations.length}</span> dari batas maksimal{' '}
                     <span className="text-white font-bold">{MAX_CHILDREN} anak</span> per akun wali.
-                    {successData.players.length < MAX_CHILDREN && (
-                      <span> Anda masih dapat mendaftarkan {MAX_CHILDREN - successData.players.length} anak lagi kapan saja melalui tombol "Tambah Atlet" di Portal Wali.</span>
+                    {successData.registrations.length < MAX_CHILDREN && (
+                      <span> Anda masih dapat mengajukan {MAX_CHILDREN - successData.registrations.length} anak lagi kapan saja melalui tombol "Tambah Atlet" di Portal Wali.</span>
                     )}
                   </p>
                 </div>
@@ -1055,7 +1135,7 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                     }}
                     className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all transform hover:-translate-y-0.5"
                   >
-                    Buka Portal & Dashboard Pemantauan Fisik
+                    Buka Portal Wali & Cek Status Pendaftaran
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>

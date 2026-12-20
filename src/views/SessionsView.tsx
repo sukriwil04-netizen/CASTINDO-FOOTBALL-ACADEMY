@@ -17,6 +17,7 @@ import { SessionStatus, TrainingFocus, TrainingSession } from '../types/database
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { formatIndonesianDate } from '../utils/formatters.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 import { SessionFormModal } from '../components/sessions/SessionFormModal.tsx';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { NavTab } from '../components/navigation/Sidebar.tsx';
@@ -42,37 +43,62 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
     refreshData,
   } = useData();
 
-  const { canManageSessions, logout } = useAuth();
+  const {
+    canManageSessions,
+    canDeleteCoachingRecords,
+    isAdmin,
+    isCoach,
+    currentUser,
+    logout,
+  } = useAuth();
+
+  const coachAssignedTeamId =
+    !isAdmin && isCoach && currentUser?.assignedTeamId && currentUser.assignedTeamId !== 'all'
+      ? currentUser.assignedTeamId
+      : null;
+
+  const visibleTeams = useMemo(() => {
+    if (!coachAssignedTeamId) return teams;
+    return teams.filter((t) => t.id === coachAssignedTeamId);
+  }, [teams, coachAssignedTeamId]);
+
+  const effectiveTeamFilter = coachAssignedTeamId || selectedTeamId;
 
   const [statusFilter, setStatusFilter] = useState<'all' | SessionStatus>('all');
   const [focusFilter, setFocusFilter] = useState<string>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [sessionToEdit, setSessionToEdit] = useState<TrainingSession | null>(null);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const filteredSessions = useMemo(() => {
     return sessions
       .filter((s) => {
-        if (selectedTeamId !== 'all' && s.teamId !== selectedTeamId) return false;
+        if (effectiveTeamFilter !== 'all' && s.teamId !== 'all' && s.teamId !== effectiveTeamFilter) return false;
         if (statusFilter !== 'all' && s.status !== statusFilter) return false;
         if (focusFilter !== 'all' && s.focus !== focusFilter) return false;
         return true;
       })
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }, [sessions, selectedTeamId, statusFilter, focusFilter]);
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [sessions, effectiveTeamFilter, statusFilter, focusFilter]);
 
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   const [isDeletingSession, setIsDeletingSession] = useState(false);
 
   const handleDelete = (id: string) => {
+    setActionError(null);
     setSessionToDelete(id);
   };
 
   const handleConfirmDeleteSession = async () => {
     if (!sessionToDelete) return;
     setIsDeletingSession(true);
+    setActionError(null);
     try {
       await deleteSession(sessionToDelete);
+      setSessionToDelete(null);
+    } catch (err: any) {
+      setActionError(formatUserErrorMessage(err, 'Gagal menghapus sesi latihan.'));
       setSessionToDelete(null);
     } finally {
       setIsDeletingSession(false);
@@ -82,34 +108,45 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
   return (
     <div className="space-y-6">
       {savedSessionId && (
-        <div className="p-3 bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold rounded-xl flex items-center justify-between gap-2 animate-in fade-in">
+        <div className="p-3 bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-xs font-bold rounded-xl flex items-center justify-between gap-2 animate-in fade-in">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#1D4E89] shrink-0" />
             <span>Sesi latihan <strong>{savedSessionId}</strong> berhasil disimpan ke basis data!</span>
           </div>
           <button
             onClick={() => setSavedSessionId(null)}
-            className="text-xs text-emerald-800 hover:underline font-semibold cursor-pointer"
+            className="text-xs text-[#0F2744] hover:underline font-semibold cursor-pointer"
           >
             Tutup
           </button>
         </div>
       )}
 
-      {error && (
+      {(error || actionError) && (
         <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center space-x-2">
             <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
-            <span className="font-medium">{error}</span>
+            <span className="font-medium">{actionError || error}</span>
           </div>
           <div className="flex items-center space-x-2">
-            <button
-              onClick={() => refreshData()}
-              className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold rounded-lg transition-colors cursor-pointer"
-            >
-              Coba Lagi
-            </button>
-            {(error.toLowerCase().includes('autentikasi') || error.toLowerCase().includes('login') || error.toLowerCase().includes('unauthorized')) && (
+            {actionError ? (
+              <button
+                onClick={() => setActionError(null)}
+                className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            ) : (
+              <button
+                onClick={() => refreshData()}
+                className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            )}
+            {((actionError || error || '').toLowerCase().includes('autentikasi') ||
+              (actionError || error || '').toLowerCase().includes('login') ||
+              (actionError || error || '').toLowerCase().includes('unauthorized')) && (
               <button
                 onClick={() => logout()}
                 className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
@@ -129,12 +166,13 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
           </span>
 
           <select
-            value={selectedTeamId}
+            value={effectiveTeamFilter}
             onChange={(e) => setSelectedTeamId(e.target.value)}
-            className="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-gray-700 font-semibold"
+            disabled={Boolean(coachAssignedTeamId)}
+            className="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-gray-700 font-semibold disabled:opacity-75 disabled:cursor-not-allowed"
           >
-            <option value="all">Semua Tim</option>
-            {teams.map((t) => (
+            {!coachAssignedTeamId && <option value="all">Semua Tim</option>}
+            {visibleTeams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
@@ -174,7 +212,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
               setSessionToEdit(null);
               setIsFormOpen(true);
             }}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors shadow-xs"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg transition-colors shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Buat Sesi Latihan</span>
@@ -194,18 +232,18 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
             return (
               <div
                 key={session.id}
-                className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5 shadow-2xs hover:border-emerald-300 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5 shadow-2xs hover:border-[#C7D8EC] transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
                 {/* Left: Info */}
                 <div className="space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                    <span className="font-mono text-xs font-bold text-[#0F2744] bg-[#EEF4FB] px-2 py-0.5 rounded border border-[#C7D8EC]">
                       {session.id}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         session.status === 'completed'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[#EEF4FB] text-[#0F2744]'
                           : session.status === 'scheduled'
                           ? 'bg-blue-100 text-blue-800'
                           : 'bg-rose-100 text-rose-800'
@@ -214,7 +252,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                       {session.status === 'completed' ? 'Selesai' : session.status === 'scheduled' ? 'Terjadwal' : 'Dibatalkan'}
                     </span>
                     <span className="text-xs text-gray-500 font-medium">
-                      {team?.name || session.teamId}
+                      {session.teamId === 'all' ? 'Semua Tim Akademi' : (team?.name || session.teamId)}
                     </span>
                   </div>
 
@@ -229,13 +267,14 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                     <span className="flex items-center gap-1 font-medium text-gray-700">
-                      <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                      <Calendar className="w-3.5 h-3.5 text-[#1D4E89]" />
                       {formatIndonesianDate(session.date, 'full')}
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5 text-gray-400" />
                       {session.time} ({session.actualDurationMinutes}m aktual)
                     </span>
+                    <span>Lokasi: <strong className="text-gray-700">{session.location || 'Lapangan Utama Castindo'}</strong></span>
                     <span>Pelatih: <strong className="text-gray-700">{session.coachName}</strong></span>
                     <span>Alat: <strong className="text-gray-700">{session.equipment}</strong></span>
                   </div>
@@ -252,7 +291,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                   <div className="flex items-center space-x-2 text-xs">
                     <span className="text-gray-500 text-[11px]">
                       Presensi:{' '}
-                      <strong className="text-emerald-800 font-bold">
+                      <strong className="text-[#0F2744] font-bold">
                         {presentCount} Hadir
                       </strong>
                     </span>
@@ -269,9 +308,9 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                     {onNavigateToAttendance && (
                       <button
                         onClick={() => onNavigateToAttendance(session.id)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-xs font-bold border border-emerald-200 transition-colors"
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-[#EEF4FB] hover:bg-[#EEF4FB] text-[#0F2744] rounded-lg text-xs font-bold border border-[#C7D8EC] transition-colors"
                       >
-                        <CalendarCheck className="w-3.5 h-3.5 text-emerald-700" />
+                        <CalendarCheck className="w-3.5 h-3.5 text-[#1D4E89]" />
                         <span>Presensi</span>
                       </button>
                     )}
@@ -298,13 +337,15 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          onClick={() => handleDelete(session.id)}
-                          className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200"
-                          title="Hapus Sesi"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canDeleteCoachingRecords && (
+                          <button
+                            onClick={() => handleDelete(session.id)}
+                            className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200"
+                            title="Hapus Sesi"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
@@ -326,7 +367,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                 setSessionToEdit(null);
                 setIsFormOpen(true);
               }}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold hover:bg-emerald-800"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg text-xs font-bold hover:bg-[#0F2744]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Buat Sesi Latihan Baru</span>

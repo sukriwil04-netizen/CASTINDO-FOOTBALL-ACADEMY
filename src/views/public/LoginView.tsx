@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
-  Lock,
-  Mail,
-  Eye,
-  EyeOff,
   ArrowRight,
   Shield,
   HelpCircle,
   AlertCircle,
   CheckCircle2,
   User,
-  RefreshCw,
+  Cloud,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
-import { api } from '../../services/api.ts';
+import { getPreferredRoleForLoginTab } from '../../utils/authRoleRouting.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import {
+  DEFAULT_PORTAL_MEDIA,
+  ResolvedPortalMedia,
+  fetchPortalMediaConfig,
+  getInitialPortalMedia,
+  subscribePortalMediaUpdates,
+} from '../../services/portalMedia.ts';
+import { PHOTO_POSITION_CLASS_MAP } from '../../utils/imageUtils.ts';
 
 interface LoginViewProps {
   initialRole?: 'parent' | 'coach' | 'admin';
@@ -24,91 +30,145 @@ interface LoginViewProps {
   onLoginSuccess: (userRole: string) => void;
 }
 
+const GoogleLogo = () => (
+  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+    />
+  </svg>
+);
+
 export const LoginView: React.FC<LoginViewProps> = ({
   initialRole = 'parent',
   onGoToRegister,
   onBackToHome,
   onLoginSuccess,
 }) => {
-  const { usersList, login, registerCoach } = useAuth();
+  const {
+    loginWithGoogle,
+    registerCoach,
+    redirectAuthError,
+    clearRedirectAuthError,
+  } = useAuth();
   const { teams } = useData();
 
   const [activeTab, setActiveTab] = useState<'parent' | 'coach' | 'admin'>(initialRole);
   const [coachMode, setCoachMode] = useState<'login' | 'register'>('login');
 
-  // Login credentials
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
-  const [isRecoveringAdmin, setIsRecoveringAdmin] = useState(false);
-  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // Portal login background photos (appConfig/portalMedia)
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [portalMedia, setPortalMedia] = useState<ResolvedPortalMedia>(() => getInitialPortalMedia());
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
   // Coach registration fields
   const [coachName, setCoachName] = useState('');
-  const [coachEmail, setCoachEmail] = useState('');
-  const [coachPassword, setCoachPassword] = useState('');
   const [coachRole, setCoachRole] = useState<'head_coach' | 'assistant_coach'>('head_coach');
-  const [coachTeamId, setCoachTeamId] = useState('team-b');
+  const [coachTeamId, setCoachTeamId] = useState('all');
   const [coachPhone, setCoachPhone] = useState('');
-  const [coachRegSuccess, setCoachRegSuccess] = useState<string | null>(null);
 
-  const handleRecoverAdmin = async () => {
-    setIsRecoveringAdmin(true);
+  useEffect(() => {
+    let isMounted = true;
+    fetchPortalMediaConfig().then((resolved) => {
+      if (isMounted) setPortalMedia(resolved);
+    });
+    const unsubscribe = subscribePortalMediaUpdates((updated) => {
+      if (isMounted) setPortalMedia(updated);
+    });
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const activeSlides = portalMedia.activeSlides;
+
+  useEffect(() => {
+    setActiveSlideIndex(0);
+  }, [activeSlides.length]);
+
+  useEffect(() => {
+    if (prefersReducedMotion || activeSlides.length <= 1) return;
+    const intervalMs = Math.max(4000, portalMedia.slideIntervalSec * 1000);
+    const id = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev + 1) % activeSlides.length);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [prefersReducedMotion, activeSlides.length, portalMedia.slideIntervalSec]);
+
+  useEffect(() => {
+    setActiveTab(initialRole);
+  }, [initialRole]);
+
+  useEffect(() => {
+    if (redirectAuthError) {
+      if (redirectAuthError.tab) {
+        setActiveTab(redirectAuthError.tab);
+      }
+      setErrorMessage(redirectAuthError.message);
+      setStatusNotice(null);
+    }
+  }, [redirectAuthError]);
+
+  const handleGoogleSignIn = async () => {
     setErrorMessage(null);
-    setRecoveryNotice(null);
-    try {
-      const res = await api.recoverOfficialAdmin();
-      setEmail('sukriwil04@gmail.com');
-      setPassword('AdminCastindo2026!');
-      setRecoveryNotice(
-        res.message || 'Akun Administrator Resmi (sukriwil04@gmail.com) berhasil diverifikasi dan dipulihkan di server.'
-      );
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal memulihkan akun administrator resmi.');
-    } finally {
-      setIsRecoveringAdmin(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setRecoveryNotice(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMessage('Silakan masukkan email atau nomor kontak Anda.');
-      return;
-    }
-    if (!password) {
-      setErrorMessage('Silakan masukkan kata sandi Anda.');
-      return;
-    }
-
+    setStatusNotice(null);
+    clearRedirectAuthError();
     setIsLoading(true);
     try {
-      const user = await login(cleanEmail, password);
-      // Validate role expectation
-      if (activeTab === 'admin' && user.role !== 'admin') {
-        setErrorMessage('Akun ini bukan akun Administrator. Silakan login pada tab Pelatih atau Orang Tua / Wali.');
-        setIsLoading(false);
-        return;
-      }
-      if (activeTab === 'coach' && user.role === 'parent') {
-        setErrorMessage('Akun ini adalah akun orang tua/wali murid. Silakan pilih tab Orang Tua / Wali.');
-        setIsLoading(false);
-        return;
-      }
+      const preferredRole = getPreferredRoleForLoginTab(activeTab);
+      const user = await loginWithGoogle({
+        ...(preferredRole ? { preferredRole } : {}),
+        loginTab: activeTab,
+      });
 
       onLoginSuccess(user.role);
     } catch (err: any) {
       setErrorMessage(
-        err.message || 'Login gagal. Periksa kembali email dan kata sandi Anda.'
+        formatUserErrorMessage(
+          err,
+          'Autentikasi Google gagal. Silakan periksa koneksi internet dan coba lagi.'
+        )
       );
     } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setErrorMessage(null);
+    clearRedirectAuthError();
+    setStatusNotice('Mengarahkan ke halaman login Google...');
+    setIsLoading(true);
+    try {
+      const preferredRole = getPreferredRoleForLoginTab(activeTab);
+      await loginWithGoogle({
+        ...(preferredRole ? { preferredRole } : {}),
+        loginTab: activeTab,
+        useRedirect: true,
+      });
+    } catch (err: any) {
+      if (err?.message && !String(err.message).includes('Mengarahkan')) {
+        setErrorMessage(formatUserErrorMessage(err, 'Gagal memulai login redirect Google.'));
+        setStatusNotice(null);
+      }
       setIsLoading(false);
     }
   };
@@ -116,21 +176,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleCoachRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-    setCoachRegSuccess(null);
+    setStatusNotice(null);
 
     const trimmedName = coachName.trim();
-    const trimmedEmail = coachEmail.trim();
-
     if (!trimmedName) {
-      setErrorMessage('Silakan masukkan nama lengkap pelatih.');
-      return;
-    }
-    if (!trimmedEmail) {
-      setErrorMessage('Silakan masukkan alamat email resmi pelatih.');
-      return;
-    }
-    if (!coachPassword || coachPassword.length < 6) {
-      setErrorMessage('Kata sandi minimal 6 karakter.');
+      setErrorMessage('Silakan masukkan nama lengkap & gelar pelatih Anda.');
       return;
     }
 
@@ -138,93 +188,106 @@ export const LoginView: React.FC<LoginViewProps> = ({
     try {
       const res = await registerCoach({
         name: trimmedName,
-        email: trimmedEmail,
-        password: coachPassword,
         role: coachRole,
         assignedTeamId: coachTeamId,
         phone: coachPhone.trim(),
       });
 
-      setCoachRegSuccess('Pendaftaran berhasil! Akun pelatih langsung aktif.');
-      setTimeout(() => {
-        onLoginSuccess(res.user.role);
-      }, 700);
+      if (res.isPendingApproval) {
+        setStatusNotice(
+          'Pendaftaran akun pelatih berhasil tersimpan di Firebase Firestore! Menunggu konfirmasi Administrator.'
+        );
+      } else {
+        setStatusNotice('Akun pelatih berhasil diaktifkan dan tersimpan di Firebase!');
+      }
+
+      onLoginSuccess(res.user.role);
     } catch (err: any) {
-      setErrorMessage(
-        err.message || 'Pendaftaran pelatih gagal. Silakan coba kembali.'
-      );
+      setErrorMessage(formatUserErrorMessage(err, 'Pendaftaran pelatih gagal. Silakan coba kembali.'));
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleDemoFill = (roleChoice: 'parent' | 'coach' | 'admin') => {
-    setErrorMessage(null);
-    setRecoveryNotice(null);
-    if (roleChoice === 'admin') {
-      setActiveTab('admin');
-      setCoachMode('login');
-      setEmail('sukriwil04@gmail.com');
-      setPassword('AdminCastindo2026!');
-    } else if (roleChoice === 'coach') {
-      setActiveTab('coach');
-      const existingCoach = usersList.find(
-        (u) => u.role === 'head_coach' || u.role === 'assistant_coach'
-      );
-      if (existingCoach) {
-        setCoachMode('login');
-        setEmail(existingCoach.email);
-        setPassword(existingCoach.password || 'CoachCastindo2026!');
-      } else {
-        setCoachMode('register');
-        setErrorMessage('Belum ada akun pelatih terdaftar. Silakan lengkapi formulir pendaftaran pelatih baru di bawah ini.');
-      }
-    } else if (roleChoice === 'parent') {
-      setActiveTab('parent');
-      setCoachMode('login');
-      const existingParent = usersList.find((u) => u.role === 'parent');
-      if (existingParent) {
-        setEmail(existingParent.email);
-        setPassword(existingParent.password || 'WaliCastindo2026!');
-      } else {
-        setErrorMessage('Belum ada akun wali murid terdaftar. Anda dapat mendaftarkan akun baru melalui tombol pendaftaran.');
-        onGoToRegister();
-      }
-    }
-  };
+  const currentSlideIndex =
+    activeSlides.length > 0 ? activeSlideIndex % activeSlides.length : 0;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative font-sans">
-      {/* Background glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] bg-emerald-500/10 blur-[120px] rounded-full pointer-events-none" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative font-sans overflow-hidden">
+      {/* Dynamic Portal Photo Background Slideshow */}
+      {activeSlides.length > 0 && (
+        <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+          {activeSlides.map((slide, idx) => {
+            const isCurrent = idx === currentSlideIndex;
+            return (
+              <motion.img
+                key={slide.key}
+                src={slide.url}
+                alt=""
+                referrerPolicy="no-referrer"
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                initial={false}
+                animate={{
+                  opacity: isCurrent ? 1 : 0,
+                  scale: prefersReducedMotion ? 1 : isCurrent ? 1.03 : 1.06,
+                }}
+                transition={{
+                  opacity: { duration: prefersReducedMotion ? 0 : 1.35, ease: [0.4, 0, 0.2, 1] },
+                  scale: {
+                    duration: prefersReducedMotion ? 0 : portalMedia.slideIntervalSec + 1.5,
+                    ease: 'easeOut',
+                  },
+                }}
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (target.src !== DEFAULT_PORTAL_MEDIA[slide.key]) {
+                    target.src = DEFAULT_PORTAL_MEDIA[slide.key];
+                  }
+                }}
+                className={`absolute inset-0 w-full h-full object-cover ${PHOTO_POSITION_CLASS_MAP[slide.position]}`}
+              />
+            );
+          })}
+          {/* Readability gradient scrim so photos show richly while text stays razor-sharp */}
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/55 to-slate-950/88" />
+        </div>
+      )}
 
-      {/* Header link */}
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] bg-emerald-500/12 blur-[120px] rounded-full pointer-events-none z-0" />
+
+      {/* Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-8 relative z-10">
         <button
           onClick={onBackToHome}
-          className="inline-flex items-center gap-2 mb-4 text-xs font-semibold text-slate-400 hover:text-emerald-400 transition-colors"
+          className="inline-flex items-center gap-2 mb-4 px-3.5 py-1.5 rounded-full bg-slate-950/55 hover:bg-slate-950/80 border border-white/10 backdrop-blur-xs text-xs font-semibold text-slate-200 hover:text-emerald-400 transition-colors cursor-pointer"
         >
           ← Kembali ke Halaman Awal
         </button>
 
-        <div className="w-16 h-16 rounded-2xl bg-white p-1.5 flex items-center justify-center mx-auto shadow-xl shadow-emerald-500/20 mb-3 border border-slate-700">
+        <div className="flex items-center justify-center gap-4 mb-3">
+          <img
+            src="/isdn-logo.png"
+            alt="ISDN TRAINING MONITORING"
+            className="h-9 sm:h-11 w-auto object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]"
+          />
+          <span className="h-9 w-px bg-white/25" aria-hidden="true" />
           <img
             src="/logo.png"
             alt="Castindo Football Academy"
-            className="w-full h-full object-contain"
+            className="w-12 h-14 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
           />
         </div>
-        <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-          Masuk ke Portal CFA
+        <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase drop-shadow-[0_2px_12px_rgba(2,6,23,0.9)]">
+          ISDN TRAINING MONITORING
         </h2>
-        <p className="text-xs sm:text-sm text-slate-400 mt-1">
-          CASTINDO FOOTBALL ACADEMY · Sistem Analisis Performa Fisik
+        <p className="text-xs sm:text-sm text-slate-200/90 mt-1 drop-shadow-[0_2px_8px_rgba(2,6,23,0.9)]">
+          CASTINDO FOOTBALL ACADEMY · Sinkronisasi Firebase Real-Time
         </p>
       </div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl">
-          {/* Role Tabs: 3 dedicated tabs for Parent, Coach, and Admin */}
+        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-6 sm:p-8 shadow-2xl">
+          {/* Role Tabs */}
           <div className="grid grid-cols-3 gap-1 p-1 bg-slate-950 rounded-xl mb-6 border border-slate-800">
             <button
               type="button"
@@ -232,8 +295,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 setActiveTab('parent');
                 setCoachMode('login');
                 setErrorMessage(null);
+                setStatusNotice(null);
+                clearRedirectAuthError();
               }}
-              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'parent'
                   ? 'bg-emerald-500 text-slate-950 shadow-md font-extrabold'
                   : 'text-slate-400 hover:text-white'
@@ -247,8 +312,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               onClick={() => {
                 setActiveTab('coach');
                 setErrorMessage(null);
+                setStatusNotice(null);
+                clearRedirectAuthError();
               }}
-              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'coach'
                   ? 'bg-blue-600 text-white shadow-md font-extrabold'
                   : 'text-slate-400 hover:text-white'
@@ -263,8 +330,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 setActiveTab('admin');
                 setCoachMode('login');
                 setErrorMessage(null);
+                setStatusNotice(null);
+                clearRedirectAuthError();
               }}
-              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-1 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'admin'
                   ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-md shadow-amber-500/20 font-extrabold'
                   : 'text-slate-400 hover:text-amber-400'
@@ -281,43 +350,46 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <div>
                 <strong className="text-amber-400 flex items-center gap-1.5 font-bold mb-1">
                   <Shield className="w-3.5 h-3.5 text-amber-400" />
-                  Portal Administrator CFA
+                  Portal Administrator Utama CFA
                 </strong>
                 <p className="text-slate-300 leading-relaxed">
-                  Akses manajemen penuh: verifikasi atlet, otorisasi staf, validasi berkas identitas, dan pengelolaan database permanen.
+                  Masuk menggunakan akun Google resmi Administrator (<span className="font-mono text-amber-300">sukriwil04@gmail.com</span>) untuk mengelola atlet, verifikasi pelatih, dan database Firebase terpusat.
                 </p>
               </div>
             ) : activeTab === 'parent' ? (
               <div>
-                <strong className="text-emerald-400 block font-bold mb-1">Jalur Orang Tua / Wali:</strong>
+                <strong className="text-emerald-400 block font-bold mb-1">
+                  Portal Orang Tua / Wali Murid:
+                </strong>
                 <p className="text-slate-300 leading-relaxed">
-                  Gunakan email atau kontak yang didaftarkan saat registrasi atlet untuk memantau rapor fisik dan presensi anak Anda.
+                  Masuk dengan akun Google yang terhubung saat pendaftaran atlet untuk memantau presensi dan rapor performa fisik dari HP maupun Laptop secara real-time.
                 </p>
               </div>
             ) : coachMode === 'register' ? (
               <div>
-                <strong className="text-blue-400 block font-bold mb-1">Pendaftaran Staf Pelatih Mandiri:</strong>
+                <strong className="text-blue-400 block font-bold mb-1">
+                  Pendaftaran Staf Pelatih (Firebase Cloud):
+                </strong>
                 <p className="text-slate-300 leading-relaxed">
-                  Akun pelatih baru akan langsung aktif dan dapat langsung login tanpa menunggu persetujuan admin.
+                  Lengkapi profil di bawah lalu hubungkan akun Google Anda. Akun tersimpan otomatis ke Firebase Firestore (langsung aktif bila sudah diundang Admin, atau menunggu verifikasi Admin).
                 </p>
               </div>
             ) : (
               <div>
-                <strong className="text-blue-400 block font-bold mb-1">Jalur Staf Pelatih:</strong>
+                <strong className="text-blue-400 block font-bold mb-1">
+                  Portal Staf Pelatih CFA:
+                </strong>
                 <p className="text-slate-300 leading-relaxed">
-                  Masuk menggunakan akun pelatih terdaftar untuk mengelola latihan, jadwal, dan penilaian fisik atlet.
+                  Masuk menggunakan akun Google pelatih terdaftar untuk mencatat sesi latihan, presensi, training load, dan hasil tes fisik dari perangkat mana saja.
                 </p>
               </div>
             )}
           </div>
 
-          {recoveryNotice && (
+          {statusNotice && (
             <div className="mb-5 p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 text-xs flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-white">Status Verifikasi Akun</p>
-                <p className="text-emerald-300 mt-0.5">{recoveryNotice}</p>
-              </div>
+              <p className="text-emerald-200 leading-relaxed">{statusNotice}</p>
             </div>
           )}
 
@@ -325,67 +397,27 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div className="mb-5 p-3.5 rounded-xl bg-red-950/60 border border-red-800/80 text-red-200 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
               <div className="flex-1">
-                <p className="font-semibold text-white">Terjadi Kendala</p>
-                <p className="text-red-300 mt-0.5">{errorMessage}</p>
-                {activeTab === 'admin' && errorMessage.toLowerCase().includes('tidak ditemukan') && (
-                  <button
-                    type="button"
-                    onClick={handleRecoverAdmin}
-                    disabled={isRecoveringAdmin}
-                    className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold text-[11px] transition-all cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isRecoveringAdmin ? 'animate-spin' : ''}`} />
-                    <span>{isRecoveringAdmin ? 'Memulihkan...' : 'Klik di sini untuk Pulihkan Akun Admin Resmi'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {coachRegSuccess && (
-            <div className="mb-5 p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 text-xs flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-white">Pendaftaran Berhasil</p>
-                <p className="text-emerald-300 mt-0.5">{coachRegSuccess}</p>
+                <p className="font-semibold text-white">Perhatian Autentikasi</p>
+                <p className="text-red-300 mt-0.5 leading-relaxed">{errorMessage}</p>
               </div>
             </div>
           )}
 
           {activeTab === 'coach' && coachMode === 'register' ? (
-            /* COACH REGISTRATION FORM */
+            /* COACH REGISTRATION FORM WITH GOOGLE + FIREBASE */
             <form onSubmit={handleCoachRegisterSubmit} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Nama Lengkap & Gelar Pelatih
+                  Nama Lengkap & Gelar Pelatih <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={coachName}
                   onChange={(e) => setCoachName(e.target.value)}
-                  placeholder="contoh: Coach Budi Prasetyo, S.Pd"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                  placeholder="contoh: Coach Hendra Wijaya, S.Pd"
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Alamat Email Resmi Pelatih
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={coachEmail}
-                    onChange={(e) => setCoachEmail(e.target.value)}
-                    placeholder="contoh: budi.coach@castindo.ac.id"
-                    className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                  />
-                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -396,7 +428,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <select
                     value={coachRole}
                     onChange={(e) => setCoachRole(e.target.value as any)}
-                    className="w-full px-2.5 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-2.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
                   >
                     <option value="head_coach">Pelatih Kepala (Head Coach)</option>
                     <option value="assistant_coach">Asisten Pelatih</option>
@@ -410,13 +442,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <select
                     value={coachTeamId}
                     onChange={(e) => setCoachTeamId(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-2.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
                   >
-                    {(teams && teams.length > 0 ? teams.filter((t) => t.active !== false) : [
-                      { id: 'team-b', name: 'Castindo Tim B (U-8/U-9)' },
-                      { id: 'team-a', name: 'Castindo Tim A (U-9/U-10)' },
-                      { id: 'team-u11-u12', name: 'Castindo Tim U-11/U-12' },
-                    ]).map((t) => (
+                    <option value="all">Semua Kelompok Tim (Akademi)</option>
+                    {(teams && teams.length > 0
+                      ? teams.filter((t) => t.active !== false)
+                      : [
+                          { id: 'team-b', name: 'Castindo Tim B (U-8/U-9)' },
+                          { id: 'team-a', name: 'Castindo Tim A (U-9/U-10)' },
+                          { id: 'team-u11-u12', name: 'Castindo Tim U-11/U-12' },
+                        ]
+                    ).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
                       </option>
@@ -434,50 +470,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   value={coachPhone}
                   onChange={(e) => setCoachPhone(e.target.value)}
                   placeholder="contoh: 08123456789"
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Kata Sandi Akun
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={coachPassword}
-                    onChange={(e) => setCoachPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
-                    className="w-full pl-9 pr-10 py-2 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
               </div>
 
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 transition-all mt-4"
+                className="w-full py-3 rounded-xl font-bold text-sm bg-white hover:bg-slate-100 text-slate-900 shadow-lg flex items-center justify-center gap-2.5 transition-all mt-4 cursor-pointer disabled:opacity-60"
               >
                 {isLoading ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Mendaftarkan & Mengaktifkan...
+                    <div className="w-4 h-4 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
+                    <span>Menyimpan ke Firebase...</span>
                   </>
                 ) : (
                   <>
-                    Daftar & Langsung Masuk Pelatih
+                    <GoogleLogo />
+                    <span>Daftar & Hubungkan Google ke Firebase</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -489,178 +499,90 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   onClick={() => {
                     setCoachMode('login');
                     setErrorMessage(null);
+                    setStatusNotice(null);
                   }}
-                  className="text-xs text-slate-400 hover:text-white underline underline-offset-2"
+                  className="text-xs text-slate-400 hover:text-white underline underline-offset-2 cursor-pointer"
                 >
                   Sudah memiliki akun pelatih? Masuk ke portal
                 </button>
               </div>
             </form>
           ) : (
-            /* STANDARD LOGIN FORM (PARENT, COACH, ADMIN) */
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center justify-between">
-                  <span>
-                    {activeTab === 'admin'
-                      ? 'Email Resmi Administrator'
-                      : activeTab === 'coach'
-                      ? 'Email Resmi Pelatih CFA'
-                      : 'Email atau Kontak Terdaftar'}
-                  </span>
-                  {activeTab === 'admin' && (
-                    <span className="text-[10px] text-amber-400 font-normal">Akses Utama</span>
-                  )}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                    {activeTab === 'admin' ? (
-                      <Shield className="w-4 h-4 text-amber-400" />
-                    ) : (
-                      <Mail className="w-4 h-4" />
-                    )}
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    inputMode="email"
-                    placeholder={
-                      activeTab === 'admin'
-                        ? 'sukriwil04@gmail.com'
-                        : activeTab === 'parent'
-                        ? 'contoh: orangtua@gmail.com'
-                        : 'contoh: coach.hendra@castindo.ac.id'
-                    }
-                    className={`w-full pl-9 pr-3 py-2.5 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none transition-colors ${
-                      activeTab === 'admin'
-                        ? 'border-amber-500/40 focus:border-amber-400'
-                        : 'border-slate-700/80 focus:border-emerald-500'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-300">
-                    {activeTab === 'admin' ? 'Kata Sandi Administrator' : 'Kata Sandi'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setIsForgotPasswordOpen(true)}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
-                  >
-                    Lupa sandi?
-                  </button>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan kata sandi akun Anda"
-                    className={`w-full pl-9 pr-10 py-2.5 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none transition-colors ${
-                      activeTab === 'admin'
-                        ? 'border-amber-500/40 focus:border-amber-400'
-                        : 'border-slate-700/80 focus:border-emerald-500'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
+            /* GOOGLE FIREBASE LOGIN (PARENT, COACH, ADMIN) */
+            <div className="space-y-4">
               <button
-                type="submit"
+                type="button"
+                onClick={handleGoogleSignIn}
                 disabled={isLoading}
-                className={`w-full py-3 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all mt-2 ${
+                className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-60 ${
                   activeTab === 'admin'
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-amber-500/25 font-black'
-                    : activeTab === 'parent'
-                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 font-bold'
-                    : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/20 font-bold'
-                } ${isLoading ? 'opacity-70 cursor-not-allowed' : ''}`}
+                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-amber-500/20 font-black'
+                    : 'bg-white hover:bg-slate-100 text-slate-900 shadow-emerald-500/10'
+                }`}
               >
                 {isLoading ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                    Memverifikasi Akses...
-                  </>
-                ) : activeTab === 'admin' ? (
-                  <>
-                    <Shield className="w-4 h-4 text-slate-950" />
-                    Masuk Portal Administrator
+                    <div className="w-4 h-4 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
+                    <span>Menghubungkan Firebase Auth...</span>
                   </>
                 ) : (
                   <>
-                    Masuk ke Portal
-                    <ArrowRight className="w-4 h-4" />
+                    <GoogleLogo />
+                    <span>
+                      {activeTab === 'admin'
+                        ? 'Masuk Admin dengan Google (sukriwil04@gmail.com)'
+                        : activeTab === 'coach'
+                        ? 'Masuk Pelatih dengan Akun Google'
+                        : 'Masuk Wali Murid dengan Akun Google'}
+                    </span>
                   </>
                 )}
               </button>
-            </form>
-          )}
 
-          {/* Official Admin Quick Fill & Server Sync */}
-          {activeTab === 'admin' && (
-            <div className="mt-6 pt-4 border-t border-slate-800 space-y-2 text-center">
-              <button
-                type="button"
-                onClick={() => handleDemoFill('admin')}
-                className="w-full py-2.5 px-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <Shield className="w-3.5 h-3.5 text-amber-400" />
-                <span>Isi Otomatis Akun Admin Resmi (sukriwil04@gmail.com)</span>
-              </button>
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/70 flex items-start gap-2.5 text-[11px] text-slate-400">
+                <Cloud className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  Seluruh akun pengguna, profil atlet, dan catatan latihan tersimpan aman di <strong className="text-slate-200">Firebase Firestore</strong> dan tersinkronisasi otomatis antar HP dan Laptop.
+                </p>
+              </div>
 
-              <button
-                type="button"
-                onClick={handleRecoverAdmin}
-                disabled={isRecoveringAdmin}
-                className="w-full py-2 px-3 rounded-xl border border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 text-slate-300 hover:text-white text-[11px] font-medium transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${isRecoveringAdmin ? 'animate-spin' : ''}`} />
-                <span>{isRecoveringAdmin ? 'Memverifikasi Server...' : 'Sinkronkan / Pulihkan Akun Administrator Resmi'}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleGoogleRedirectSignIn}
+                  disabled={isLoading}
+                  className="text-[11px] text-slate-400 hover:text-white underline underline-offset-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Pop-up diblokir di HP/Safari? Gunakan Mode Redirect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(true)}
+                  className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1 cursor-pointer"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>Butuh bantuan akses akun?</span>
+                </button>
+              </div>
             </div>
           )}
 
           {/* Footer Register Callout */}
-          <div className="mt-6 text-center text-xs text-slate-400">
+          <div className="mt-6 pt-4 border-t border-slate-800 text-center text-xs text-slate-400">
             {activeTab === 'admin' ? (
               <p className="text-slate-400">
-                Akun administrator tersimpan permanen di database CFA.{' '}
-                <button
-                  type="button"
-                  onClick={() => handleDemoFill('admin')}
-                  className="font-bold text-amber-400 hover:text-amber-300 underline underline-offset-2 ml-1"
-                >
-                  Gunakan Akun Admin Resmi (Mohammad Wildan Kemal Pasha)
-                </button>
+                Akses Administrator Utama otomatis aktif saat login dengan email Google{' '}
+                <span className="font-mono text-amber-400">sukriwil04@gmail.com</span>.
               </p>
             ) : activeTab === 'parent' ? (
               <>
-                Belum memiliki akun orang tua/wali?{' '}
+                Belum mendaftarkan anak Anda?{' '}
                 <button
                   type="button"
                   onClick={onGoToRegister}
-                  className="font-bold text-emerald-400 hover:text-emerald-300 underline underline-offset-2 ml-1"
+                  className="font-bold text-emerald-400 hover:text-emerald-300 underline underline-offset-2 ml-1 cursor-pointer"
                 >
-                  Daftar Akun Baru
+                  Daftar Akun Wali & Atlet Baru
                 </button>
               </>
             ) : coachMode === 'login' ? (
@@ -671,8 +593,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   onClick={() => {
                     setCoachMode('register');
                     setErrorMessage(null);
+                    setStatusNotice(null);
                   }}
-                  className="font-bold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-1"
+                  className="font-bold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-1 cursor-pointer"
                 >
                   Daftar Akun Pelatih Baru
                 </button>
@@ -685,8 +608,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   onClick={() => {
                     setCoachMode('login');
                     setErrorMessage(null);
+                    setStatusNotice(null);
                   }}
-                  className="font-bold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-1"
+                  className="font-bold text-blue-400 hover:text-blue-300 underline underline-offset-2 ml-1 cursor-pointer"
                 >
                   Masuk ke Portal
                 </button>
@@ -696,24 +620,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
       </div>
 
-      {/* Forgot Password Modal */}
-      {isForgotPasswordOpen && (
+      {/* Help Modal */}
+      {isHelpOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 text-slate-200 space-y-4">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
               <HelpCircle className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-bold text-white">Pemulihan Kata Sandi</h3>
+            <h3 className="text-base font-bold text-white">Panduan Akses Portal CFA</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Untuk keamanan rekam jejak performa atlet, pengaturan ulang kata sandi dilakukan melalui verifikasi nomor WhatsApp resmi administrasi CFA atau hubungi admin di sekretariat akademi.
+              Aplikasi menggunakan autentikasi Google resmi yang terhubung dengan Firebase sehingga Anda tidak perlu menghafal kata sandi terpisah dan data selalu sama di HP maupun Laptop.
             </p>
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs">
-              <p className="font-semibold text-white">Kontak Bantuan Admin:</p>
-              <p className="text-emerald-400 font-mono mt-0.5">admin@castindo.ac.id / WA: 0812-3456-7890</p>
+            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-1">
+              <p className="font-semibold text-white">Kontak Bantuan Administrator:</p>
+              <p className="text-emerald-400 font-mono">sukriwil04@gmail.com</p>
             </div>
             <button
-              onClick={() => setIsForgotPasswordOpen(false)}
-              className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-colors"
+              onClick={() => setIsHelpOpen(false)}
+              className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-colors cursor-pointer"
             >
               Tutup
             </button>

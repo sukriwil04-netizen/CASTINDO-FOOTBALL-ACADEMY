@@ -17,6 +17,7 @@ import {
   Send,
   Loader2,
   Trash2,
+  Crop,
 } from 'lucide-react';
 import { Player } from '../../types/database.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
@@ -25,8 +26,11 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_LABEL,
   formatFileSize,
-  processAndCompressImage,
+  readFileAsDataUrl,
+  validateCustomImageUrl,
 } from '../../utils/imageUtils.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import { PhotoCropModal } from '../../components/common/PhotoCropModal.tsx';
 
 interface ParentChildEditModalProps {
   player: Player;
@@ -73,10 +77,13 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
+  const [cropOriginalSize, setCropOriginalSize] = useState<number | undefined>(undefined);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
 
   if (!isOpen) return null;
 
-  // Handle image upload from file or camera with auto-compression
+  // Handle image upload from file or camera -> opens interactive cropper
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -86,18 +93,12 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
     setIsCompressingPhoto(true);
 
     try {
-      const result = await processAndCompressImage(file, {
-        maxWidth: 1000,
-        maxHeight: 1000,
-        quality: 0.85,
-        maxSizeBytes: MAX_PHOTO_SIZE_BYTES, // 10MB
-      });
-      setPhotoUrl(result.dataUrl);
-      setSuccessMsg(
-        `Foto profil berhasil dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)}). Klik Simpan untuk memperbarui.`
-      );
+      const rawDataUrl = await readFileAsDataUrl(file, MAX_PHOTO_SIZE_BYTES);
+      setCropSourceUrl(rawDataUrl);
+      setCropOriginalSize(file.size);
+      setIsCropModalOpen(true);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal memproses file foto.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal memproses file foto.'));
     } finally {
       setIsCompressingPhoto(false);
       e.target.value = '';
@@ -107,6 +108,12 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
   const handleSaveBasic = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
+    const photoCheck = validateCustomImageUrl(photoUrl);
+    if (!photoCheck.valid) {
+      setErrorMsg(photoCheck.reason || 'Foto profil anak tidak valid.');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -117,17 +124,14 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
         address: address.trim(),
         school: school.trim(),
         schoolGrade: schoolGrade.trim(),
-        photoUrl: photoUrl.trim() ? photoUrl.trim() : '',
+        photoUrl: photoCheck.normalized,
         guardianContact: guardianContact.trim(),
-        guardianName: guardianName.trim(),
-        guardianRelation,
-        additionalNotes: additionalNotes.trim(),
       });
       setSuccessMsg('Data dasar ananda berhasil diperbarui dan tersimpan di database.');
       if (onSaved) onSaved();
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal menyimpan perubahan.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal menyimpan perubahan.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -158,7 +162,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
       setIdentityReason('');
       if (onSaved) onSaved();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal mengirimkan pengajuan perubahan identitas.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal mengirimkan pengajuan perubahan identitas.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -172,21 +176,21 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-emerald-950 text-white border-b border-emerald-800">
+        <div className="flex items-center justify-between px-6 py-4 bg-[#0F2744] text-white border-b border-[#1C3D63]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-bold">
+            <div className="w-9 h-9 rounded-xl bg-[#1D4E89] flex items-center justify-center text-white font-bold">
               <User className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Perbarui Data Anak: {player.fullName}</h2>
-              <p className="text-xs text-emerald-300">
+              <p className="text-xs text-[#BFDBFE]">
                 Player ID: <span className="font-mono font-bold text-white">{player.id}</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-300 hover:text-white hover:bg-emerald-800/80 rounded-lg transition-colors"
+            className="p-1.5 text-[#BFDBFE] hover:text-white hover:bg-[#0F2744]/80 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -198,7 +202,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
             onClick={() => { setActiveTab('basic'); setErrorMsg(null); setSuccessMsg(null); }}
             className={`pb-3 px-4 text-xs font-bold transition-all border-b-2 ${
               activeTab === 'basic'
-                ? 'border-emerald-600 text-emerald-700 bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
+                ? 'border-[#1D4E89] text-[#1D4E89] bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -208,7 +212,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
             onClick={() => { setActiveTab('identity'); setErrorMsg(null); setSuccessMsg(null); }}
             className={`pb-3 px-4 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
               activeTab === 'identity'
-                ? 'border-emerald-600 text-emerald-700 bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
+                ? 'border-[#1D4E89] text-[#1D4E89] bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -221,7 +225,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
             onClick={() => { setActiveTab('audit'); setErrorMsg(null); setSuccessMsg(null); }}
             className={`pb-3 px-4 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
               activeTab === 'audit'
-                ? 'border-emerald-600 text-emerald-700 bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
+                ? 'border-[#1D4E89] text-[#1D4E89] bg-white rounded-t-lg border-t border-l border-r border-b-white -mb-px'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -232,8 +236,8 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
 
         {/* Notification alerts */}
         {successMsg && (
-          <div className="mx-6 mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs font-semibold text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="mx-6 mt-4 p-3 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl flex items-center gap-2 text-xs font-semibold text-[#0F2744]">
+            <CheckCircle2 className="w-4 h-4 text-[#1D4E89] shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
@@ -255,7 +259,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                     <img
                       src={photoUrl}
                       alt={player.fullName}
-                      className="w-20 h-20 rounded-2xl object-cover border-2 border-emerald-500 shadow-xs bg-white"
+                      className="w-20 h-20 rounded-2xl object-cover border-2 border-[#2B6CB0] shadow-xs bg-white"
                     />
                   ) : (
                     <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-300 bg-gray-100 flex flex-col items-center justify-center text-gray-400 shadow-2xs">
@@ -265,7 +269,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   )}
                   {isCompressingPhoto ? (
                     <div className="absolute inset-0 bg-black/60 rounded-2xl flex flex-col items-center justify-center text-white text-[10px] font-bold">
-                      <Loader2 className="w-5 h-5 animate-spin mb-1 text-emerald-400" />
+                      <Loader2 className="w-5 h-5 animate-spin mb-1 text-[#93C5FD]" />
                       <span>Optimasi...</span>
                     </div>
                   ) : (
@@ -283,7 +287,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                 <div className="flex-1 space-y-2 text-center sm:text-left">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <h4 className="text-xs font-bold text-gray-900">Foto Profil Pemain</h4>
-                    <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold bg-[#EEF4FB] text-[#0F2744] px-2 py-0.5 rounded-full">
                       Maks. {MAX_PHOTO_SIZE_LABEL} (Auto-Compress)
                     </span>
                   </div>
@@ -310,7 +314,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                       type="button"
                       disabled={isCompressingPhoto}
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 shadow-xs"
+                      className="px-3 py-1.5 bg-[#1D4E89] hover:bg-[#0F2744] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 shadow-xs"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Pilih Foto ({MAX_PHOTO_SIZE_LABEL})</span>
@@ -325,17 +329,31 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                       <span>Kamera</span>
                     </button>
                     {photoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhotoUrl('');
-                          setSuccessMsg('Foto profil dikosongkan. Klik Simpan untuk memperbarui.');
-                        }}
-                        className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus Foto</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCropSourceUrl(photoUrl);
+                            setCropOriginalSize(undefined);
+                            setIsCropModalOpen(true);
+                          }}
+                          className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          <span>Crop &amp; Posisi</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPhotoUrl('');
+                            setSuccessMsg('Foto profil dikosongkan. Klik Simpan untuk memperbarui.');
+                          }}
+                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Hapus Foto</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -351,7 +369,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
                   placeholder="Contoh: Kevin"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -362,7 +380,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={school}
                   onChange={(e) => setSchool(e.target.value)}
                   placeholder="Contoh: SD Negeri 1 Surabaya"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -373,7 +391,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={schoolGrade}
                   onChange={(e) => setSchoolGrade(e.target.value)}
                   placeholder="Contoh: Kelas 3 SD"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -384,32 +402,34 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={guardianContact}
                   onChange={(e) => setGuardianContact(e.target.value)}
                   placeholder="Contoh: 081234567890"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Nama Orang Tua/Wali</label>
+                <label className="block text-xs font-bold text-gray-500 mb-1">
+                  Nama Orang Tua/Wali <span className="font-normal text-[10px]">(Dikelola Admin)</span>
+                </label>
                 <input
                   type="text"
                   value={guardianName}
-                  onChange={(e) => setGuardianName(e.target.value)}
-                  placeholder="Nama Lengkap Wali"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  readOnly
+                  disabled
+                  className="w-full px-3 py-2 border border-gray-200 bg-gray-100 text-gray-500 rounded-lg text-xs cursor-not-allowed"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Hubungan Keluarga</label>
-                <select
+                <label className="block text-xs font-bold text-gray-500 mb-1">
+                  Hubungan Keluarga <span className="font-normal text-[10px]">(Dikelola Admin)</span>
+                </label>
+                <input
+                  type="text"
                   value={guardianRelation}
-                  onChange={(e) => setGuardianRelation(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
-                >
-                  <option value="Ayah">Ayah Kandung</option>
-                  <option value="Ibu">Ibu Kandung</option>
-                  <option value="Wali">Wali / Keluarga</option>
-                </select>
+                  readOnly
+                  disabled
+                  className="w-full px-3 py-2 border border-gray-200 bg-gray-100 text-gray-500 rounded-lg text-xs cursor-not-allowed"
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -419,20 +439,20 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Alamat domisili saat ini..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-gray-700 mb-1">Keterangan / Catatan Tambahan Wali (Opsional)</label>
-                <textarea
-                  rows={2}
-                  value={additionalNotes}
-                  onChange={(e) => setAdditionalNotes(e.target.value)}
-                  placeholder="Catatan alergi, kondisi kesehatan khusus, atau info penting untuk pelatih..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                />
-              </div>
+              {additionalNotes && (
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-gray-500 mb-1">
+                    Catatan Pendaftaran Awal <span className="font-normal text-[10px]">(Arsip Akademi)</span>
+                  </label>
+                  <div className="w-full px-3 py-2 border border-gray-200 bg-gray-50 text-gray-600 rounded-lg text-xs">
+                    {additionalNotes}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Read-only notification */}
@@ -440,7 +460,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
               <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block">Penting:</span>
-                Data identitas resmi (Nama Lengkap, Tanggal Lahir) tidak dapat diubah langsung untuk menjaga integritas database. Gunakan tab <strong>"Pengajuan Identitas"</strong> jika ada kesalahan ketik data anak.
+                Data identitas resmi (Nama Lengkap, Tanggal Lahir, dan penamaan Wali terdaftar) tidak dapat diubah langsung untuk menjaga integritas database. Gunakan tab <strong>"Pengajuan Identitas"</strong> jika ada kesalahan ketik data anak, atau hubungi Administrator untuk perubahan nama wali.
               </div>
             </div>
 
@@ -456,7 +476,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                className="px-5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
                 <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Data Dasar'}</span>
@@ -468,12 +488,12 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
         {/* Tab 2: Pengajuan Perubahan Identitas Utama */}
         {activeTab === 'identity' && (
           <div className="p-6 space-y-5 overflow-y-auto flex-1">
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900">
-              <h4 className="font-bold text-emerald-950 flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 text-emerald-700" />
+            <div className="p-4 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl text-xs text-[#0F2744]">
+              <h4 className="font-bold text-[#0F2744] flex items-center gap-1.5">
+                <ShieldAlert className="w-4 h-4 text-[#1D4E89]" />
                 <span>Ketentuan Perubahan Identitas Utama</span>
               </h4>
-              <p className="mt-1 text-emerald-800 text-[11px] leading-relaxed">
+              <p className="mt-1 text-[#0F2744] text-[11px] leading-relaxed">
                 Perubahan pada <strong>Nama Lengkap, Tanggal Lahir, Tempat Lahir, atau Jenis Kelamin</strong> akan dikirimkan ke antrean verifikasi staf admin akademi sebelum diperbarui secara resmi.
               </p>
             </div>
@@ -484,7 +504,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                 <select
                   value={identityField}
                   onChange={(e) => setIdentityField(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="fullName">Nama Lengkap Pemain (Saat ini: {player.fullName})</option>
                   <option value="birthDate">Tanggal Lahir (Saat ini: {player.birthDate})</option>
@@ -502,13 +522,13 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                     type="date"
                     value={proposedValue}
                     onChange={(e) => setProposedValue(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 ) : identityField === 'gender' ? (
                   <select
                     value={proposedValue}
                     onChange={(e) => setProposedValue(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                   >
                     <option value="">Pilih Jenis Kelamin</option>
                     <option value="Laki-laki">Laki-laki</option>
@@ -520,7 +540,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                     value={proposedValue}
                     onChange={(e) => setProposedValue(e.target.value)}
                     placeholder="Masukkan data yang benar..."
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                   />
                 )}
               </div>
@@ -532,7 +552,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                   value={identityReason}
                   onChange={(e) => setIdentityReason(e.target.value)}
                   placeholder="Contoh: Kesalahan ketik huruf nama saat pendaftaran awal mandiri..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -540,7 +560,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="px-5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isSubmitting ? 'Mengirim...' : 'Kirim Pengajuan ke Admin'}</span>
@@ -569,7 +589,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                             :
                           </span>
                           <span className="text-gray-500 line-through">{req.currentValue}</span>
-                          <span className="text-emerald-700 font-bold">→ {req.proposedValue}</span>
+                          <span className="text-[#1D4E89] font-bold">→ {req.proposedValue}</span>
                         </div>
                         <p className="text-[11px] text-gray-600 mt-0.5">Alasan: {req.reason}</p>
                       </div>
@@ -580,7 +600,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                           </span>
                         )}
                         {req.status === 'approved' && (
-                          <span className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">
+                          <span className="px-2 py-1 bg-[#EEF4FB] text-[#0F2744] rounded-full font-bold text-[10px]">
                             Disetujui
                           </span>
                         )}
@@ -617,8 +637,8 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                 {playerLogs.map((log) => (
                   <div key={log.id} className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-emerald-800 flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="font-bold text-[#0F2744] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#1D4E89]" />
                         <span>{log.fieldChanged}</span>
                       </span>
                       <span className="text-[10px] text-gray-500 font-mono">
@@ -631,7 +651,7 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
                     {(log.oldValue || log.newValue) && (
                       <div className="text-[11px] bg-white p-2 rounded border border-gray-200 text-gray-800 font-mono">
                         <span className="text-gray-400">Lama:</span> {log.oldValue || '-'} <br />
-                        <span className="text-emerald-700">Baru:</span> {log.newValue || '-'}
+                        <span className="text-[#1D4E89]">Baru:</span> {log.newValue || '-'}
                       </div>
                     )}
                     {log.notes && (
@@ -644,6 +664,26 @@ export const ParentChildEditModal: React.FC<ParentChildEditModalProps> = ({
           </div>
         )}
       </div>
+
+      <PhotoCropModal
+        isOpen={isCropModalOpen}
+        sourceUrl={cropSourceUrl}
+        title="Crop & Atur Posisi Foto Ananda"
+        aspectRatio={1}
+        maxWidth={900}
+        maxHeight={900}
+        originalSize={cropOriginalSize}
+        onApply={(result) => {
+          setPhotoUrl(result.dataUrl);
+          setSuccessMsg(
+            `Foto profil berhasil dicrop & dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)}). Klik Simpan untuk memperbarui.`
+          );
+        }}
+        onClose={() => {
+          setIsCropModalOpen(false);
+          setCropSourceUrl(null);
+        }}
+      />
     </div>
   );
 };

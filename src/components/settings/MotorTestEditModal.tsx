@@ -102,21 +102,21 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-8">
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Zap className="w-5 h-5 text-emerald-400" />
+            <Zap className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? `Edit Protokol: ${testToEdit?.name}` : 'Tambah Instrumen Tes Baru'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Peralatan standar: Bola dan Marker (Section 2)
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-300 hover:text-white rounded-lg hover:bg-emerald-800 transition-colors"
+            className="p-1.5 text-[#BFDBFE] hover:text-white rounded-lg hover:bg-[#0F2744] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -136,7 +136,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contoh: Slalom Dribble Test"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               required
             />
           </div>
@@ -147,7 +147,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as MotorTestCategory)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -164,7 +164,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 placeholder="Contoh: detik, repetisi, cm"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 required
               />
             </div>
@@ -176,7 +176,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
                 value={equipment}
                 onChange={(e) => setEquipment(e.target.value)}
                 placeholder="Contoh: Bola & Marker"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -185,7 +185,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
               <select
                 value={higherIsBetter ? 'true' : 'false'}
                 onChange={(e) => setHigherIsBetter(e.target.value === 'true')}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               >
                 <option value="false">Semakin kecil semakin baik (contoh: waktu sprint/detik)</option>
                 <option value="true">Semakin besar semakin baik (contoh: juggling/repetisi)</option>
@@ -200,7 +200,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
               placeholder="Contoh: Mengukur kontrol sentuhan bola saat mengubah arah cepat"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -211,7 +211,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
               value={protocol}
               onChange={(e) => setProtocol(e.target.value)}
               placeholder="Jelaskan langkah-langkah pelaksanaan tes secara sistematis..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -226,7 +226,7 @@ export const MotorTestEditModal: React.FC<MotorTestEditModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-5 py-2 bg-[#1D4E89] hover:bg-[#0F2744] text-white rounded-lg font-bold shadow-xs disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Protokol'}</span>

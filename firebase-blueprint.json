@@ -1,0 +1,748 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document granting administrator privileges to a verified Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "StaffMarker": {
+      "title": "StaffMarker",
+      "description": "Marker document granting coaching staff access to a verified Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["head_coach", "assistant_coach"] },
+        "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "staffInviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Admin-issued pre-authorization invite allowing a coach email to claim staff access on login.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "head_coach", "assistant_coach"] },
+        "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "email", "name", "role", "createdAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Registered academy user account (Administrator, Head Coach, Assistant Coach, or Parent/Guardian).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "head_coach", "assistant_coach", "parent"] },
+        "requestedRole": { "type": "string", "enum": ["head_coach", "assistant_coach", "parent", ""] },
+        "staffInviteId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "relationship": { "type": "string", "maxLength": 40 },
+        "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "avatarUrl": { "type": "string", "maxLength": 300000 },
+        "linkedPlayerIds": { "type": "array" },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "email", "role", "status", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Academy training squad / age-group team.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "ageGroup": { "type": "string", "maxLength": 80 },
+        "format": { "type": "string", "maxLength": 20 },
+        "weeklySessionsCount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "code", "name", "ageGroup", "format", "weeklySessionsCount", "active"]
+    },
+    "MotorTest": {
+      "title": "MotorTest",
+      "description": "Standardized physical or motor skill assessment protocol.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "objective": { "type": "string", "maxLength": 400 },
+        "protocol": { "type": "string", "maxLength": 800 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "equipment": { "type": "string", "maxLength": 200 },
+        "higherIsBetter": { "type": "boolean" }
+      },
+      "required": ["id", "name", "category", "unit", "higherIsBetter"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "Official registered athlete profile at Castindo Football Academy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "photoUrl": { "type": "string", "maxLength": 300000 },
+        "birthDate": { "type": "string", "maxLength": 32 },
+        "birthPlace": { "type": "string", "maxLength": 100 },
+        "birthYear": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Laki-laki", "Perempuan"] },
+        "address": { "type": "string", "maxLength": 300 },
+        "school": { "type": "string", "maxLength": 120 },
+        "schoolGrade": { "type": "string", "maxLength": 40 },
+        "joinDate": { "type": "string", "maxLength": 32 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "jerseyNumber": { "type": "number" },
+        "primaryPosition": { "type": "string", "maxLength": 80 },
+        "secondaryPosition": { "type": "string", "maxLength": 80 },
+        "dominantFoot": { "type": "string", "enum": ["Kanan", "Kiri", "Keduanya"] },
+        "playingExperience": { "type": "string", "maxLength": 120 },
+        "previousClub": { "type": "string", "maxLength": 120 },
+        "additionalNotes": { "type": "string", "maxLength": 500 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "guardianContact": { "type": "string", "maxLength": 80 },
+        "guardianRelation": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "coachNotes": { "type": "string", "maxLength": 1000 },
+        "coachNotesForParent": { "type": "string", "maxLength": 1000 },
+        "parentRecommendations": { "type": "string", "maxLength": 1000 },
+        "individualTarget": { "type": "string", "maxLength": 500 },
+        "registrationId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "fullName", "birthDate", "birthYear", "teamId", "primaryPosition", "status", "createdAt", "updatedAt"]
+    },
+    "PlayerRegistration": {
+      "title": "PlayerRegistration",
+      "description": "Self-service athlete registration submission linked to a parent account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationNumber": { "type": "string", "maxLength": 64 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "birthPlace": { "type": "string", "maxLength": 100 },
+        "birthDate": { "type": "string", "maxLength": 32 },
+        "birthYear": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Laki-laki", "Perempuan"] },
+        "photoUrl": { "type": "string", "maxLength": 300000 },
+        "address": { "type": "string", "maxLength": 300 },
+        "school": { "type": "string", "maxLength": 120 },
+        "schoolGrade": { "type": "string", "maxLength": 40 },
+        "primaryPosition": { "type": "string", "maxLength": 80 },
+        "secondaryPosition": { "type": "string", "maxLength": 80 },
+        "dominantFoot": { "type": "string", "enum": ["Kanan", "Kiri", "Keduanya"] },
+        "playingExperience": { "type": "string", "maxLength": 120 },
+        "previousClub": { "type": "string", "maxLength": 120 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "guardianContact": { "type": "string", "maxLength": 80 },
+        "guardianRelation": { "type": "string", "maxLength": 40 },
+        "ageGroupCategory": { "type": "string", "maxLength": 32 },
+        "additionalNotes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "needs_revision", "approved", "rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "approvedPlayerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "registrationNumber", "fullName", "birthDate", "primaryPosition", "status", "createdAt", "updatedAt"]
+    },
+    "TrainingSession": {
+      "title": "TrainingSession",
+      "description": "Scheduled or completed academy training session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 32 },
+        "time": { "type": "string", "maxLength": 40 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "coachName": { "type": "string", "maxLength": 120 },
+        "focus": { "type": "string", "maxLength": 120 },
+        "objective": { "type": "string", "maxLength": 400 },
+        "drillDescription": { "type": "string", "maxLength": 1000 },
+        "plannedDurationMinutes": { "type": "number" },
+        "actualDurationMinutes": { "type": "number" },
+        "equipment": { "type": "string", "maxLength": 300 },
+        "location": { "type": "string", "maxLength": 160 },
+        "evaluationNotes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "date", "teamId", "focus", "status", "createdAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Athlete attendance and actual participation minutes for a session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["present", "late", "excused", "sick", "absent"] },
+        "actualMinutes": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sessionId", "playerId", "status", "actualMinutes", "recordedAt"]
+    },
+    "TrainingLoadRecord": {
+      "title": "TrainingLoadRecord",
+      "description": "Session-RPE and arbitrary unit (AU) training load monitoring record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "sessionDate": { "type": "string", "maxLength": 32 },
+        "actualDurationMinutes": { "type": "number" },
+        "rpe": { "type": ["number", "null"] },
+        "trainingLoad": { "type": ["number", "null"] },
+        "playerResponseNotes": { "type": "string", "maxLength": 400 },
+        "rpeStatus": { "type": "string", "enum": ["pending", "submitted"] },
+        "rpeSubmittedByRole": { "type": "string", "enum": ["coach", "parent"] },
+        "rpeSubmittedByName": { "type": "string", "maxLength": 120 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "originalRpe": { "type": ["number", "null"] },
+        "originalDurationMinutes": { "type": "number" },
+        "originalSubmittedByRole": { "type": "string", "enum": ["coach", "parent"] },
+        "originalSubmittedByName": { "type": "string", "maxLength": 120 },
+        "originalSubmittedAt": { "type": "string", "maxLength": 64 },
+        "revisedByCoachName": { "type": "string", "maxLength": 120 },
+        "revisedAt": { "type": "string", "maxLength": 64 },
+        "revisionReason": { "type": "string", "maxLength": 300 },
+        "revisionHistory": { "type": "array", "maxItems": 20 },
+        "recordedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sessionId", "playerId", "sessionDate", "actualDurationMinutes", "recordedAt"]
+    },
+    "TechnicalTacticalEvaluation": {
+      "title": "TechnicalTacticalEvaluation",
+      "description": "Technical and tactical observation scores (1-4) for an athlete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "date": { "type": "string", "maxLength": 32 },
+        "context": { "type": "string", "enum": ["Latihan", "Pertandingan 7v7", "Internal Game"] },
+        "evaluatorName": { "type": "string", "maxLength": 120 },
+        "dribblingScore": { "type": ["number", "null"] },
+        "passingScore": { "type": ["number", "null"] },
+        "ballControlScore": { "type": ["number", "null"] },
+        "firstTouchScore": { "type": ["number", "null"] },
+        "finishingScore": { "type": ["number", "null"] },
+        "ballShieldingScore": { "type": ["number", "null"] },
+        "oneVsOneScore": { "type": ["number", "null"] },
+        "bodyOrientationScore": { "type": ["number", "null"] },
+        "supportAfterPassScore": { "type": ["number", "null"] },
+        "spaceUtilizationScore": { "type": ["number", "null"] },
+        "decisionMakingScore": { "type": ["number", "null"] },
+        "attackingPositionScore": { "type": ["number", "null"] },
+        "defendingPositionScore": { "type": ["number", "null"] },
+        "transitionScore": { "type": ["number", "null"] },
+        "understanding7v7Score": { "type": ["number", "null"] },
+        "observedEvidence": { "type": "string", "maxLength": 800 },
+        "strengths": { "type": "string", "maxLength": 600 },
+        "improvementFocus": { "type": "string", "maxLength": 600 },
+        "publishedToParents": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "playerId", "date", "context", "evaluatorName", "createdAt"]
+    },
+    "MotorTestResult": {
+      "title": "MotorTestResult",
+      "description": "Measured physical/motor test result for an athlete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "testId": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 32 },
+        "numericValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "executionCondition": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "testerName": { "type": "string", "maxLength": 120 },
+        "publishedToParents": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "playerId", "testId", "date", "numericValue", "unit", "testerName", "createdAt"]
+    },
+    "LtadGoal": {
+      "title": "LtadGoal",
+      "description": "Long-Term Athlete Development individual goal and review cycle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "guardianIds": { "type": "array" },
+        "setDate": { "type": "string", "maxLength": 32 },
+        "reviewDate": { "type": "string", "maxLength": 32 },
+        "domain": { "type": "string", "maxLength": 60 },
+        "baseline": { "type": "string", "maxLength": 400 },
+        "target": { "type": "string", "maxLength": 400 },
+        "indicator": { "type": "string", "maxLength": 400 },
+        "supportingDrills": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "maxLength": 40 },
+        "evidenceNotes": { "type": "string", "maxLength": 600 },
+        "nextGoal": { "type": "string", "maxLength": 400 },
+        "publishedToParents": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "playerId", "setDate", "reviewDate", "domain", "target", "status", "createdAt"]
+    },
+    "PromotionReview": {
+      "title": "PromotionReview",
+      "description": "Team A promotion readiness assessment documented by coaches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "reviewDate": { "type": "string", "maxLength": 32 },
+        "coachesInvolved": { "type": "array" },
+        "techUnderPressure": { "type": "number" },
+        "tacticalPrinciplesTimA": { "type": "number" },
+        "decisionMaking": { "type": "number" },
+        "motorDemands": { "type": "number" },
+        "performanceConsistency": { "type": "number" },
+        "learningAttitude": { "type": "number" },
+        "adaptabilityToIntensity": { "type": "number" },
+        "observedEvidence": { "type": "string", "maxLength": 800 },
+        "playerStrengths": { "type": "string", "maxLength": 600 },
+        "developmentNeeds": { "type": "string", "maxLength": 600 },
+        "recommendation": { "type": "string", "maxLength": 120 },
+        "followUpPlan": { "type": "string", "maxLength": 600 },
+        "nextReviewDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "playerId", "reviewDate", "recommendation", "createdAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Friendly or competitive match record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 32 },
+        "time": { "type": "string", "maxLength": 40 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "opponentName": { "type": "string", "maxLength": 120 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "format": { "type": "string", "maxLength": 20 },
+        "competitionName": { "type": "string", "maxLength": 120 },
+        "homeScore": { "type": "number" },
+        "awayScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "scheduled"] },
+        "scorers": { "type": "array" },
+        "teamStats": { "type": "object" },
+        "coachNotes": { "type": "string", "maxLength": 800 },
+        "mvpPlayerId": { "type": "string", "maxLength": 128 },
+        "mvpPlayerName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "date", "teamId", "opponentName", "status", "createdAt"]
+    },
+    "ParentInviteCode": {
+      "title": "ParentInviteCode",
+      "description": "One-time invite code linking a parent account to an athlete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 64 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 120 },
+        "relationship": { "type": "string", "maxLength": 40 },
+        "isUsed": { "type": "boolean" },
+        "usedByParentId": { "type": "string", "maxLength": 128 },
+        "usedByParentName": { "type": "string", "maxLength": 120 },
+        "usedAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "code", "playerId", "playerName", "isUsed", "createdBy", "createdAt"]
+    },
+    "ParentLinkRequest": {
+      "title": "ParentLinkRequest",
+      "description": "Parent request to link an existing athlete profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "parentEmail": { "type": "string", "maxLength": 160 },
+        "parentPhone": { "type": "string", "maxLength": 40 },
+        "relationship": { "type": "string", "maxLength": 40 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 120 },
+        "inviteCodeUsed": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "reviewedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "parentId", "parentName", "parentEmail", "playerId", "playerName", "status", "createdAt"]
+    },
+    "ChildIdentityChangeRequest": {
+      "title": "ChildIdentityChangeRequest",
+      "description": "Parent request to modify protected child identity fields requiring admin review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 120 },
+        "field": { "type": "string", "enum": ["fullName", "birthDate", "birthPlace", "gender"] },
+        "currentValue": { "type": "string", "maxLength": 200 },
+        "proposedValue": { "type": "string", "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "reviewedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "parentId", "playerId", "field", "currentValue", "proposedValue", "reason", "status", "createdAt"]
+    },
+    "ParentAuditLog": {
+      "title": "ParentAuditLog",
+      "description": "Immutable audit log entry tracking parent portal updates and linkages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 64 },
+        "fieldChanged": { "type": "string", "maxLength": 120 },
+        "oldValue": { "type": "string", "maxLength": 400 },
+        "newValue": { "type": "string", "maxLength": 400 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "parentId", "playerId", "action", "fieldChanged", "timestamp"]
+    },
+    "AppVersionConfig": {
+      "title": "AppVersionConfig",
+      "description": "Published application release metadata for automatic client version checking and update notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "string", "maxLength": 40 },
+        "buildNumber": { "type": "number" },
+        "releaseDate": { "type": "string", "maxLength": 32 },
+        "changelog": { "type": "array" },
+        "mandatory": { "type": "boolean" },
+        "minimumSupportedVersion": { "type": "string", "maxLength": 40 },
+        "androidApk": { "type": "object" },
+        "iosNative": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "version", "buildNumber", "releaseDate", "changelog", "mandatory", "updatedBy", "updatedAt"]
+    },
+    "LandingMediaConfig": {
+      "title": "LandingMediaConfig",
+      "description": "Customizable editorial photography slots displayed on the public CASTINDO Football Academy landing page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "heroPhoto": { "type": "string", "maxLength": 190000 },
+        "programTrainPhoto": { "type": "string", "maxLength": 170000 },
+        "programRecoveryPhoto": { "type": "string", "maxLength": 170000 },
+        "eventsShowcasePhoto": { "type": "string", "maxLength": 170000 },
+        "quoteFeaturePhoto": { "type": "string", "maxLength": 170000 },
+        "heroPos": { "type": "string", "maxLength": 20 },
+        "programTrainPos": { "type": "string", "maxLength": 20 },
+        "programRecoveryPos": { "type": "string", "maxLength": 20 },
+        "eventsShowcasePos": { "type": "string", "maxLength": 20 },
+        "quoteFeaturePos": { "type": "string", "maxLength": 20 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "updatedBy", "updatedAt"]
+    },
+    "PortalMediaConfig": {
+      "title": "PortalMediaConfig",
+      "description": "Customizable background photos and slideshow settings for the Masuk ke Portal CFA login screen.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photo1": { "type": "string", "maxLength": 195000 },
+        "photo2": { "type": "string", "maxLength": 195000 },
+        "photo3": { "type": "string", "maxLength": 195000 },
+        "photo4": { "type": "string", "maxLength": 195000 },
+        "pos1": { "type": "string", "maxLength": 20 },
+        "pos2": { "type": "string", "maxLength": 20 },
+        "pos3": { "type": "string", "maxLength": 20 },
+        "pos4": { "type": "string", "maxLength": 20 },
+        "enabled1": { "type": "boolean" },
+        "enabled2": { "type": "boolean" },
+        "enabled3": { "type": "boolean" },
+        "enabled4": { "type": "boolean" },
+        "slideIntervalSec": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "updatedBy", "updatedAt"]
+    },
+    "CoachAttendanceRecord": {
+      "title": "CoachAttendanceRecord",
+      "description": "Separated attendance record for coaching staff check-in and check-out.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachId": { "type": "string", "maxLength": 128 },
+        "coachName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 32 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["present", "late", "excused", "absent"] },
+        "checkInTime": { "type": "string", "maxLength": 24 },
+        "checkOutTime": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "coachId", "coachName", "date", "status", "checkInTime", "recordedAt"]
+    },
+    "CoachEducationProgress": {
+      "title": "CoachEducationProgress",
+      "description": "Per-user coach education learning progress and reflection notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "moduleId", "category", "status", "updatedAt"]
+    },
+    "AcademyEvent": {
+      "title": "AcademyEvent",
+      "description": "Academy match schedules, tournaments, coaching clinics, meetings, and special events.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["match", "tournament", "festival", "coaching_clinic", "meeting", "testing", "other"] },
+        "date": { "type": "string", "maxLength": 32 },
+        "time": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 160 },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "opponentName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "resultSummary": { "type": "string", "maxLength": 300 },
+        "evaluationNotes": { "type": "string", "maxLength": 800 },
+        "reminderEnabled": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "category", "date", "teamId", "status", "createdAt"]
+    },
+    "CoachProfile": {
+      "title": "CoachProfile",
+      "description": "Non-sensitive coaching staff dossier (license, age groups, certificates, training history).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "head_coach", "assistant_coach"] },
+        "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "ageGroupsCoached": { "type": "array" },
+        "licenseLevel": { "type": "string", "maxLength": 120 },
+        "experienceYears": { "type": "number" },
+        "specialization": { "type": "string", "maxLength": 160 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "avatarUrl": { "type": "string", "maxLength": 300000 },
+        "certificates": { "type": "array" },
+        "trainingHistory": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "role", "licenseLevel", "experienceYears", "createdAt", "updatedAt"]
+    },
+    "CoachBoard": {
+      "title": "CoachBoard",
+      "description": "Interactive tactical coach board with multi-frame keyframe animation for coaching staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "sport": { "type": "string", "enum": ["Football", "Futsal", "Mini Soccer"] },
+        "category": { "type": "string", "enum": ["Taktik Pertandingan", "Drill Latihan", "Set Piece", "Transisi", "Formasi Tim"] },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "pitchType": { "type": "string", "enum": ["full", "half_vertical", "half_left", "half_right", "perspective_half", "perspective_full", "penalty_box", "blank_turf"] },
+        "fieldAppearance": { "type": "object" },
+        "coachId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "frames": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "category", "teamId", "pitchType", "coachId", "coachName", "frames", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Verified administrator UIDs."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMarker" },
+      "description": "Verified coaching staff UIDs."
+    },
+    "/staffInvites/{emailKey}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Admin-issued staff pre-authorizations keyed by normalized email."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles and role assignments."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Academy squad definitions."
+    },
+    "/motorTests/{testId}": {
+      "schema": { "$ref": "#/entities/MotorTest" },
+      "description": "Standardized physical and motor test protocols."
+    },
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Registered athlete profiles."
+    },
+    "/playerRegistrations/{regId}": {
+      "schema": { "$ref": "#/entities/PlayerRegistration" },
+      "description": "Athlete self-registration forms."
+    },
+    "/trainingSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TrainingSession" },
+      "description": "Training session schedules and drill plans."
+    },
+    "/attendanceRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Player session attendance records."
+    },
+    "/trainingLoadRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/TrainingLoadRecord" },
+      "description": "Player Session-RPE and training load records."
+    },
+    "/evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/TechnicalTacticalEvaluation" },
+      "description": "Technical and tactical player evaluations."
+    },
+    "/motorTestResults/{resultId}": {
+      "schema": { "$ref": "#/entities/MotorTestResult" },
+      "description": "Player physical and motor test measurement results."
+    },
+    "/ltadGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/LtadGoal" },
+      "description": "Individual LTAD goals per player."
+    },
+    "/promotionReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PromotionReview" },
+      "description": "Team A promotion readiness reviews."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Academy match records."
+    },
+    "/parentInviteCodes/{inviteId}": {
+      "schema": { "$ref": "#/entities/ParentInviteCode" },
+      "description": "Parent invite codes for linking athletes."
+    },
+    "/parentLinkRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/ParentLinkRequest" },
+      "description": "Requests to link a parent account to an athlete."
+    },
+    "/childIdentityChangeRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/ChildIdentityChangeRequest" },
+      "description": "Requests to modify protected athlete identity fields."
+    },
+    "/parentAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ParentAuditLog" },
+      "description": "Immutable parent portal audit log entries."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppVersionConfig" },
+      "description": "Published application version, landing media, and portal login background media configuration."
+    },
+    "/coachAttendances/{recordId}": {
+      "schema": { "$ref": "#/entities/CoachAttendanceRecord" },
+      "description": "Coaching staff check-in and check-out attendance logs."
+    },
+    "/coachEducationProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/CoachEducationProgress" },
+      "description": "Per-coach curriculum education learning status and reflection notes."
+    },
+    "/academyEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AcademyEvent" },
+      "description": "Academy calendar events, tournaments, coaching clinics, and meetings."
+    },
+    "/coachProfiles/{coachId}": {
+      "schema": { "$ref": "#/entities/CoachProfile" },
+      "description": "Coaching staff directory profiles, licenses, certificates, and workshop history."
+    },
+    "/coachBoards/{boardId}": {
+      "schema": { "$ref": "#/entities/CoachBoard" },
+      "description": "Saved tactical coach boards, formations, equipment setups, and animated playbooks."
+    }
+  }
+}

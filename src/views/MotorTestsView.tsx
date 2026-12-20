@@ -15,10 +15,13 @@ import {
   EyeOff,
   CheckCircle2,
   Share2,
+  AlertCircle,
 } from 'lucide-react';
 import { MotorTest, MotorTestResult } from '../types/database.ts';
 import { useData } from '../context/DataContext.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
 import { formatIndonesianDate } from '../utils/formatters.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 import { MotorResultModal } from '../components/motor/MotorResultModal.tsx';
 import { MotorTestEditModal } from '../components/settings/MotorTestEditModal.tsx';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
@@ -33,6 +36,7 @@ export const MotorTestsView: React.FC = () => {
     deleteMotorTestResult,
     togglePublishMotorTestResult,
   } = useData();
+  const { canDeleteCoachingRecords } = useAuth();
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('all');
   const [selectedTestId, setSelectedTestId] = useState<string>('all');
@@ -54,8 +58,8 @@ export const MotorTestsView: React.FC = () => {
         const player = players.find((p) => p.id === r.playerId);
         if (selectedTeamId !== 'all' && player?.teamId !== selectedTeamId) return false;
 
-        if (publishFilter === 'published' && r.publishedToParents === false) return false;
-        if (publishFilter === 'draft' && r.publishedToParents !== false) return false;
+        if (publishFilter === 'published' && r.publishedToParents !== true) return false;
+        if (publishFilter === 'draft' && r.publishedToParents === true) return false;
 
         return true;
       })
@@ -76,8 +80,10 @@ export const MotorTestsView: React.FC = () => {
     onConfirm: () => {},
   });
   const [infoToast, setInfoToast] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handleDelete = (id: string) => {
+    setActionError(null);
     setConfirmModal({
       isOpen: true,
       title: 'Hapus Catatan Tes Fisik',
@@ -85,20 +91,31 @@ export const MotorTestsView: React.FC = () => {
       confirmText: 'Ya, Hapus',
       variant: 'danger',
       onConfirm: async () => {
-        await deleteMotorTestResult(id);
-        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        try {
+          await deleteMotorTestResult(id);
+        } catch (err: any) {
+          setActionError(formatUserErrorMessage(err, 'Gagal menghapus catatan hasil tes fisik.'));
+        } finally {
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        }
       },
     });
   };
 
   const handleTogglePublish = async (id: string, currentStatus?: boolean) => {
-    const nextStatus = currentStatus === false;
-    await togglePublishMotorTestResult(id, nextStatus);
+    setActionError(null);
+    const nextStatus = currentStatus !== true;
+    try {
+      await togglePublishMotorTestResult(id, nextStatus);
+    } catch (err: any) {
+      setActionError(formatUserErrorMessage(err, 'Gagal memperbarui status publikasi tes fisik.'));
+    }
   };
 
   const handleBatchPublishFiltered = () => {
+    setActionError(null);
     const draftIds = filteredResults
-      .filter((r) => r.publishedToParents === false)
+      .filter((r) => r.publishedToParents !== true)
       .map((r) => r.id);
 
     if (draftIds.length === 0) {
@@ -114,12 +131,17 @@ export const MotorTestsView: React.FC = () => {
       confirmText: `Publikasikan (${draftIds.length} Hasil)`,
       variant: 'primary',
       onConfirm: async () => {
-        for (const id of draftIds) {
-          await togglePublishMotorTestResult(id, true);
+        try {
+          for (const id of draftIds) {
+            await togglePublishMotorTestResult(id, true);
+          }
+          setInfoToast(`Berhasil mempublikasikan ${draftIds.length} hasil tes fisik ke orang tua!`);
+          setTimeout(() => setInfoToast(null), 4000);
+        } catch (err: any) {
+          setActionError(formatUserErrorMessage(err, 'Sebagian atau seluruh hasil tes gagal dipublikasikan.'));
+        } finally {
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         }
-        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-        setInfoToast(`Berhasil mempublikasikan ${draftIds.length} hasil tes fisik ke orang tua!`);
-        setTimeout(() => setInfoToast(null), 4000);
       },
     });
   };
@@ -127,13 +149,13 @@ export const MotorTestsView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Educational Guideline Banner */}
-      <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start space-x-3 text-xs text-emerald-950">
-        <Info className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+      <div className="p-4 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl flex items-start space-x-3 text-xs text-[#0F2744]">
+        <Info className="w-5 h-5 text-[#1D4E89] shrink-0 mt-0.5" />
         <div className="space-y-1">
           <div className="font-bold">
             Standar Pengujian Performa Fisik Sepak Bola Kelompok Umur
           </div>
-          <p className="text-emerald-900/90 leading-relaxed text-[11px]">
+          <p className="text-[#0F2744]/90 leading-relaxed text-[11px]">
             Pengukuran fisik mencakup kecepatan (Sprint 20m), akselerasi (Sprint 10m), kelincahan (Illinois Agility), daya ledak (Standing Broad Jump), daya tahan (Yo-Yo Test), dan kelentukan (Sit & Reach). Hasil tes baru berstatus draft internal sampai pelatih siap memublikasikannya ke orang tua.
           </p>
         </div>
@@ -147,15 +169,15 @@ export const MotorTestsView: React.FC = () => {
             onClick={() => setSelectedTestId(selectedTestId === t.id ? 'all' : t.id)}
             className={`p-3 rounded-xl border transition-all cursor-pointer text-xs space-y-1 relative group ${
               selectedTestId === t.id
-                ? 'bg-emerald-900 text-white border-emerald-800 shadow-xs'
-                : 'bg-white text-gray-800 border-gray-200 hover:border-emerald-300'
+                ? 'bg-[#15365E] text-white border-[#1C3D63] shadow-xs'
+                : 'bg-white text-gray-800 border-gray-200 hover:border-[#C7D8EC]'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${selectedTestId === t.id ? 'text-emerald-300' : 'text-gray-400'}`}>
+              <span className={`text-[10px] font-bold uppercase tracking-wider ${selectedTestId === t.id ? 'text-[#BFDBFE]' : 'text-gray-400'}`}>
                 {t.category}
               </span>
-              <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${selectedTestId === t.id ? 'bg-emerald-800 text-emerald-200' : 'bg-gray-100 text-gray-600'}`}>
+              <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${selectedTestId === t.id ? 'bg-[#0F2744] text-[#DCE8F8]' : 'bg-gray-100 text-gray-600'}`}>
                 {t.unit}
               </span>
             </div>
@@ -211,7 +233,7 @@ export const MotorTestsView: React.FC = () => {
         <div className="flex items-center space-x-2">
           <button
             onClick={handleBatchPublishFiltered}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-300 transition-colors"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-[#0F2744] bg-[#EEF4FB] hover:bg-[#EEF4FB] rounded-lg border border-[#C7D8EC] transition-colors"
             title="Publikasikan semua hasil yang difilter ke orang tua"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -223,13 +245,28 @@ export const MotorTestsView: React.FC = () => {
               setResultToEdit(null);
               setIsFormOpen(true);
             }}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition-colors"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>+ Input Tes Fisik Baru</span>
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="font-medium">{actionError}</span>
+          </div>
+          <button
+            onClick={() => setActionError(null)}
+            className="text-rose-700 font-bold hover:underline cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* Results History List */}
       {filteredResults.length > 0 ? (
@@ -245,7 +282,7 @@ export const MotorTestsView: React.FC = () => {
             {filteredResults.map((result) => {
               const player = players.find((p) => p.id === result.playerId);
               const test = motorTests.find((t) => t.id === result.testId);
-              const isPublished = result.publishedToParents !== false;
+              const isPublished = result.publishedToParents === true;
 
               // Check if player has an earlier result on this test to compute progress
               const previousResults = motorTestResults
@@ -298,7 +335,7 @@ export const MotorTestsView: React.FC = () => {
 
                   {/* Middle: Test name and details */}
                   <div className="flex-1 min-w-48 space-y-0.5">
-                    <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+                    <div className="font-bold text-[#0F2744] flex items-center gap-1.5">
                       <span>{test?.name || result.testId}</span>
                       <span className="text-[10px] text-gray-400 font-normal">
                         ({test?.category})
@@ -319,14 +356,14 @@ export const MotorTestsView: React.FC = () => {
                       onClick={() => handleTogglePublish(result.id, isPublished)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                         isPublished
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                          ? 'bg-[#EEF4FB] text-[#0F2744] border-[#C7D8EC] hover:bg-[#EEF4FB]'
                           : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
                       }`}
                       title="Klik untuk mengubah status publikasi ke orang tua"
                     >
                       {isPublished ? (
                         <>
-                          <Eye className="w-3 h-3 text-emerald-600" />
+                          <Eye className="w-3 h-3 text-[#1D4E89]" />
                           <span>Publik ke Wali</span>
                         </>
                       ) : (
@@ -345,7 +382,7 @@ export const MotorTestsView: React.FC = () => {
                       {diffText && (
                         <div
                           className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${
-                            diffText.improved ? 'text-emerald-700' : 'text-amber-700'
+                            diffText.improved ? 'text-[#1D4E89]' : 'text-amber-700'
                           }`}
                         >
                           <TrendingUp className="w-3 h-3" />
@@ -368,13 +405,15 @@ export const MotorTestsView: React.FC = () => {
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        onClick={() => handleDelete(result.id)}
-                        className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-lg"
-                        title="Hapus"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canDeleteCoachingRecords && (
+                        <button
+                          onClick={() => handleDelete(result.id)}
+                          className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-lg"
+                          title="Hapus"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -394,7 +433,7 @@ export const MotorTestsView: React.FC = () => {
               setResultToEdit(null);
               setIsFormOpen(true);
             }}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold hover:bg-emerald-800"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg text-xs font-bold hover:bg-[#0F2744]"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>+ Catat Hasil Tes Fisik</span>
@@ -437,7 +476,7 @@ export const MotorTestsView: React.FC = () => {
       {/* Toast Notification */}
       {infoToast && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-[#93C5FD] shrink-0" />
           <span>{infoToast}</span>
         </div>
       )}

@@ -32,6 +32,17 @@ import { PlayerCsvImportModal } from '../components/players/PlayerCsvImportModal
 import { BackupRestoreModal } from '../components/database/BackupRestoreModal.tsx';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { safeStorage } from '../utils/safeStorage.ts';
+import { downloadCsvFile } from '../utils/csvUtils.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
+import {
+  PlayerSquadListCard,
+  PlayerSpotlightCard,
+} from '../components/players/PlayerShowcaseCards.tsx';
+import {
+  PositionCategory,
+  computePlayerAttributeProfile,
+  getPositionCategory,
+} from '../utils/playerAttributes.ts';
 
 interface PlayersViewProps {
   initialSelectedPlayerId?: string | null;
@@ -46,6 +57,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     database,
     players,
     teams,
+    evaluations,
+    motorTestResults,
+    trainingLoads,
+    getPlayerAttendanceStats,
     selectedTeamId,
     setSelectedTeamId,
     archivePlayer,
@@ -61,7 +76,20 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     deleteTestPlayers,
   } = useData();
 
-  const { canManagePlayers, isAdmin, reloadUsers } = useAuth();
+  const { canManagePlayers, canViewGuardianContact, isAdmin, isCoach, currentUser, reloadUsers } = useAuth();
+
+  const coachScopedTeamId =
+    !isAdmin &&
+    isCoach &&
+    currentUser?.assignedTeamId?.trim() &&
+    currentUser.assignedTeamId.trim() !== 'all'
+      ? currentUser.assignedTeamId.trim()
+      : null;
+
+  const visibleTeams = useMemo(() => {
+    if (!coachScopedTeamId) return teams;
+    return teams.filter((t) => t.id === coachScopedTeamId);
+  }, [teams, coachScopedTeamId]);
 
   // Local cache detection for data recovery
   const [hasLocalCacheToSync, setHasLocalCacheToSync] = useState(false);
@@ -121,7 +149,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       setHasLocalCacheToSync(false);
       setTimeout(() => setSyncSuccessMsg(null), 5000);
     } catch (err: any) {
-      setSyncErrorMsg(`Gagal menyinkronkan data: ${err.message}`);
+      setSyncErrorMsg(`Gagal menyinkronkan data: ${formatUserErrorMessage(err)}`);
       setTimeout(() => setSyncErrorMsg(null), 6000);
     } finally {
       setIsSyncing(false);
@@ -152,7 +180,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       await confirmState.onConfirm();
       setConfirmState((prev) => ({ ...prev, isOpen: false }));
     } catch (err: any) {
-      setSyncSuccessMsg(`Gagal: ${err.message || 'Terjadi kesalahan'}`);
+      setSyncErrorMsg(`Gagal: ${formatUserErrorMessage(err, 'Terjadi kesalahan')}`);
+      setTimeout(() => setSyncErrorMsg(null), 6000);
     } finally {
       setIsConfirmLoading(false);
     }
@@ -167,7 +196,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           <p className="font-semibold text-gray-800">
             Apakah Anda yakin ingin memulihkan riwayat data yang pernah terdaftar di akademi?
           </p>
-          <div className="p-2.5 bg-emerald-50 rounded-lg border border-emerald-200 text-emerald-950 text-[11px] space-y-1">
+          <div className="p-2.5 bg-[#EEF4FB] rounded-lg border border-[#C7D8EC] text-[#0F2744] text-[11px] space-y-1">
             <p className="font-bold">Data yang akan dipulihkan dari cadangan riwayat:</p>
             <ul className="list-disc pl-4 space-y-0.5">
               <li>Seluruh data pemain & atlet akademi yang sebelumnya pernah terdaftar</li>
@@ -192,7 +221,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           );
           setTimeout(() => setSyncSuccessMsg(null), 6000);
         } catch (err: any) {
-          setSyncSuccessMsg(`Gagal memulihkan data: ${err.message}`);
+          setSyncErrorMsg(`Gagal memulihkan data: ${formatUserErrorMessage(err)}`);
+          setTimeout(() => setSyncErrorMsg(null), 6000);
         } finally {
           setIsRestoringAllData(false);
         }
@@ -250,8 +280,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('active');
   const [birthYearFilter, setBirthYearFilter] = useState<string>('all');
   const [positionFilter, setPositionFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [positionCategoryFilter, setPositionCategoryFilter] = useState<PositionCategory>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
   const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'birth_desc' | 'id_asc'>('name_asc');
+  const [selectedCardPlayerId, setSelectedCardPlayerId] = useState<string | null>(
+    initialSelectedPlayerId || null
+  );
 
   // Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -265,6 +299,17 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   });
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
 
+  // Dynamic birth years derived from squad + standard cohorts
+  const birthYearOptions = useMemo(() => {
+    const years = new Set<number>([2015, 2016, 2017, 2018]);
+    players.forEach((p) => {
+      if (typeof p.birthYear === 'number' && p.birthYear >= 1990 && p.birthYear <= 2100) {
+        years.add(p.birthYear);
+      }
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }, [players]);
+
   // Filtered and sorted players
   const filteredPlayers = useMemo(() => {
     return players
@@ -275,8 +320,19 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
         // Birth year
         if (birthYearFilter !== 'all' && String(p.birthYear) !== birthYearFilter) return false;
-        // Position
-        if (positionFilter !== 'all' && p.primaryPosition !== positionFilter) return false;
+        // Position category tabs (Semua / Penyerang / Gelandang / Bek / Kiper)
+        if (
+          positionCategoryFilter !== 'all' &&
+          getPositionCategory(p.primaryPosition) !== positionCategoryFilter
+        ) {
+          return false;
+        }
+        // Position (supports both short labels like "Gelandang" and full labels like "Gelandang Tengah (Central Midfield)")
+        if (positionFilter !== 'all') {
+          const primary = (p.primaryPosition || '').toLowerCase();
+          const target = positionFilter.toLowerCase();
+          if (primary !== target && !primary.includes(target)) return false;
+        }
         // Search
         if (searchTerm.trim()) {
           const q = searchTerm.toLowerCase();
@@ -299,9 +355,56 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     selectedTeamId,
     birthYearFilter,
     positionFilter,
+    positionCategoryFilter,
     searchTerm,
     sortBy,
   ]);
+
+  const activeSpotlightPlayer = useMemo(() => {
+    if (filteredPlayers.length === 0) return null;
+    if (selectedCardPlayerId) {
+      const match = filteredPlayers.find((p) => p.id === selectedCardPlayerId);
+      if (match) return match;
+    }
+    return filteredPlayers[0];
+  }, [filteredPlayers, selectedCardPlayerId]);
+
+  const activeSpotlightProfile = useMemo(() => {
+    if (!activeSpotlightPlayer) return null;
+    return computePlayerAttributeProfile({
+      playerId: activeSpotlightPlayer.id,
+      evaluations,
+      motorTestResults,
+      trainingLoads,
+      attendanceStats: getPlayerAttendanceStats(activeSpotlightPlayer.id),
+    });
+  }, [
+    activeSpotlightPlayer,
+    evaluations,
+    motorTestResults,
+    trainingLoads,
+    getPlayerAttendanceStats,
+  ]);
+
+  const positionCategoryCounts = useMemo(() => {
+    const base = players.filter((p) => {
+      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      if (birthYearFilter !== 'all' && String(p.birthYear) !== birthYearFilter) return false;
+      return true;
+    });
+    const counts: Record<PositionCategory, number> = {
+      all: base.length,
+      attackers: 0,
+      midfielders: 0,
+      defenders: 0,
+      goalkeepers: 0,
+    };
+    base.forEach((p) => {
+      counts[getPositionCategory(p.primaryPosition)]++;
+    });
+    return counts;
+  }, [players, statusFilter, selectedTeamId, birthYearFilter]);
 
   const handleExportCsv = () => {
     if (filteredPlayers.length === 0) return;
@@ -324,31 +427,24 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
     const rows = filteredPlayers.map((p) => [
       p.id,
-      `"${p.fullName}"`,
-      `"${p.nickname}"`,
+      p.fullName,
+      p.nickname,
       p.birthDate,
       p.birthYear,
       p.teamId,
-      `"${p.primaryPosition}"`,
-      `"${p.secondaryPosition || ''}"`,
+      p.primaryPosition,
+      p.secondaryPosition || '',
       p.dominantFoot,
-      `"${p.guardianName}"`,
-      `"${p.guardianContact}"`,
+      p.guardianName,
+      canViewGuardianContact ? p.guardianContact : 'Dirahasiakan (Hanya Admin)',
       p.status,
       p.joinDate,
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `castindo_players_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(
+      `castindo_players_${new Date().toISOString().split('T')[0]}.csv`,
+      [headers, ...rows]
+    );
   };
 
   const handleDelete = (id: string, name: string) => {
@@ -402,8 +498,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         </div>
       )}
 
-      {/* Local Cache Recovery Banner */}
-      {hasLocalCacheToSync && (
+      {/* Local Cache Recovery Banner (Admin Only) */}
+      {isAdmin && hasLocalCacheToSync && (
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-amber-600 shrink-0" />
@@ -436,8 +532,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
       {/* Sync Success Notification */}
       {syncSuccessMsg && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center gap-2.5 shadow-2xs">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+        <div className="p-4 rounded-xl bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-xs flex items-center gap-2.5 shadow-2xs">
+          <CheckCircle2 className="w-5 h-5 text-[#1D4E89] shrink-0" />
           <span className="font-bold">{syncSuccessMsg}</span>
         </div>
       )}
@@ -456,7 +552,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       )}
 
       {/* Pending Registrations Notification for Admins */}
-      {pendingRegistrationsCount > 0 && (
+      {isAdmin && pendingRegistrationsCount > 0 && (
         <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex flex-wrap items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <Clock className="w-5 h-5 text-blue-600 shrink-0" />
@@ -483,18 +579,19 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
       {/* Active Filter Helper Banner */}
       {players.length > 0 &&
-        (selectedTeamId !== 'all' ||
+        ((!coachScopedTeamId && selectedTeamId !== 'all') ||
           birthYearFilter !== 'all' ||
           positionFilter !== 'all' ||
+          positionCategoryFilter !== 'all' ||
           statusFilter !== 'all' ||
           searchTerm.trim()) && (
-          <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Filter className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <Filter className="w-3.5 h-3.5 text-[#1D4E89] shrink-0" />
               <span>
                 Menampilkan <strong>{filteredPlayers.length}</strong> dari total <strong>{players.length}</strong> atlet di database.
                 {selectedTeamId !== 'all' && (
-                  <span className="ml-1 text-emerald-800 font-semibold">
+                  <span className="ml-1 text-[#1D4E89] font-semibold">
                     (Kelompok: {teams.find((t) => t.id === selectedTeamId)?.name || selectedTeamId})
                   </span>
                 )}
@@ -502,15 +599,16 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             </div>
             <button
               onClick={() => {
-                setSelectedTeamId('all');
+                setSelectedTeamId(coachScopedTeamId || 'all');
                 setStatusFilter('active');
                 setBirthYearFilter('all');
                 setPositionFilter('all');
+                setPositionCategoryFilter('all');
                 setSearchTerm('');
               }}
-              className="text-xs text-emerald-800 hover:text-emerald-950 font-bold underline cursor-pointer"
+              className="text-xs text-[#1D4E89] hover:text-[#0F2744] font-bold underline cursor-pointer"
             >
-              Reset & Tampilkan Semua Tim ({players.length})
+              Reset &amp; Tampilkan Semua ({players.length})
             </button>
           </div>
         )}
@@ -525,7 +623,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             placeholder="Cari nama lengkap, panggilan, atau Player ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+            className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
           />
         </div>
 
@@ -534,10 +632,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           {isAdmin && (
             <button
               onClick={handleDownloadDatabaseJson}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-300 transition-colors cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-[#0F2744] bg-[#EEF4FB] hover:bg-[#EEF4FB] rounded-lg border border-[#C7D8EC] transition-colors cursor-pointer"
               title="Unduh seluruh database akademi saat ini sebagai file cadangan JSON"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-700" />
+              <Download className="w-3.5 h-3.5 text-[#1D4E89]" />
               <span>Unduh Cadangan (.JSON)</span>
             </button>
           )}
@@ -545,10 +643,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           {isAdmin && (
             <button
               onClick={() => setIsBackupModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-bold text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg shadow-xs transition-colors"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-bold text-white bg-[#0F2744] hover:bg-[#15365E] rounded-lg shadow-xs transition-colors"
               title="Memasukkan / Mengunggah berkas cadangan data (.JSON)"
             >
-              <Upload className="w-3.5 h-3.5 text-emerald-300" />
+              <Upload className="w-3.5 h-3.5 text-[#BFDBFE]" />
               <span>Masukkan Cadangan (.JSON)</span>
             </button>
           )}
@@ -560,7 +658,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg border border-gray-300 transition-colors"
                 title="Impor pemain dalam format CSV"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#1D4E89]" />
                 <span className="hidden sm:inline">Impor CSV</span>
               </button>
 
@@ -569,7 +667,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                   setPlayerToEdit(null);
                   setIsFormOpen(true);
                 }}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors shadow-xs"
+                className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg transition-colors shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tambah Pemain</span>
@@ -599,27 +697,67 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           </button>
 
           {/* Grid vs Table view toggle */}
-          <div className="hidden sm:flex border border-gray-200 rounded-lg overflow-hidden">
+          <div className="flex border border-[#DCE4EE] rounded-xl overflow-hidden bg-white shrink-0">
             <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                viewMode === 'grid'
+                  ? 'bg-[#0F2744] text-white'
+                  : 'bg-white text-[#475D78] hover:bg-[#EEF4FB]'
+              }`}
+              title="Tampilan Kartu Pemain"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Kartu</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode('table')}
-              className={`p-2 text-xs ${
-                viewMode === 'table' ? 'bg-emerald-100 text-emerald-900' : 'bg-white text-gray-500'
+              className={`px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                viewMode === 'table'
+                  ? 'bg-[#0F2744] text-white'
+                  : 'bg-white text-[#475D78] hover:bg-[#EEF4FB]'
               }`}
               title="Tampilan Tabel"
             >
               <List className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-2 text-xs ${
-                viewMode === 'grid' ? 'bg-emerald-100 text-emerald-900' : 'bg-white text-gray-500'
-              }`}
-              title="Tampilan Grid Kartu"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Tabel</span>
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Position Category Filter Tabs (CoachPro style) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'all', label: 'Semua' },
+            { id: 'attackers', label: 'Penyerang' },
+            { id: 'midfielders', label: 'Gelandang' },
+            { id: 'defenders', label: 'Bek' },
+            { id: 'goalkeepers', label: 'Kiper' },
+          ] as Array<{ id: PositionCategory; label: string }>
+        ).map((tab) => {
+          const isActive = positionCategoryFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setPositionCategoryFilter(tab.id);
+                setPositionFilter('all');
+              }}
+              className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-bold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isActive
+                  ? 'bg-[#1D4E89] text-white shadow-xs'
+                  : 'bg-[#EEF4FB] text-[#0F2744] hover:bg-[#D9ECF4]'
+              }`}
+            >
+              {tab.label} ({positionCategoryCounts[tab.id]})
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter Row */}
@@ -634,7 +772,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             <button
               onClick={() => setStatusFilter('active')}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                statusFilter === 'active' ? 'bg-white text-emerald-800 shadow-2xs' : 'text-gray-600'
+                statusFilter === 'active' ? 'bg-white text-[#0F2744] shadow-2xs' : 'text-gray-600'
               }`}
             >
               Aktif ({players.filter((p) => p.status === 'active').length})
@@ -642,7 +780,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             <button
               onClick={() => setStatusFilter('archived')}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                statusFilter === 'archived' ? 'bg-white text-emerald-800 shadow-2xs' : 'text-gray-600'
+                statusFilter === 'archived' ? 'bg-white text-[#0F2744] shadow-2xs' : 'text-gray-600'
               }`}
             >
               Arsip ({players.filter((p) => p.status === 'archived').length})
@@ -650,7 +788,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             <button
               onClick={() => setStatusFilter('all')}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                statusFilter === 'all' ? 'bg-white text-emerald-800 shadow-2xs' : 'text-gray-600'
+                statusFilter === 'all' ? 'bg-white text-[#0F2744] shadow-2xs' : 'text-gray-600'
               }`}
             >
               Semua ({players.length})
@@ -659,12 +797,13 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
           {/* Team Filter */}
           <select
-            value={selectedTeamId}
+            value={coachScopedTeamId || selectedTeamId}
             onChange={(e) => setSelectedTeamId(e.target.value)}
-            className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-semibold"
+            disabled={Boolean(coachScopedTeamId)}
+            className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-semibold disabled:opacity-80"
           >
-            <option value="all">Semua Tim</option>
-            {teams.map((t) => (
+            {!coachScopedTeamId && <option value="all">Semua Tim</option>}
+            {visibleTeams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
@@ -678,9 +817,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-medium"
           >
             <option value="all">Semua Kelahiran</option>
-            <option value="2016">2016 (U-9)</option>
-            <option value="2017">2017 (U-8)</option>
-            <option value="2015">2015</option>
+            {birthYearOptions.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
+              </option>
+            ))}
           </select>
 
           {/* Position Filter */}
@@ -720,11 +861,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       {isLoading ? (
         <div className="bg-white rounded-xl border border-gray-200 p-8 shadow-2xs">
           <div className="flex flex-col items-center justify-center py-8 space-y-3">
-            <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin" />
+            <RefreshCw className="w-8 h-8 text-[#1D4E89] animate-spin" />
             <p className="text-sm font-bold text-gray-800">Menyinkronkan Database Pemain dari Server...</p>
             <p className="text-xs text-gray-500">Memuat profil atlet dan rekam jejak akademi secara aman.</p>
           </div>
-          <div className="space-y-2.5 animate-pulse pt-4 border-t border-gray-100">
+          <div className="space-y-2.5 opacity-80 pt-4 border-t border-gray-100">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="h-12 bg-gray-100 rounded-lg w-full" />
             ))}
@@ -755,10 +896,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                     return (
                       <tr
                         key={player.id}
-                        className="hover:bg-emerald-50/40 transition-colors group cursor-pointer"
+                        className="hover:bg-[#EEF4FB]/40 transition-colors group cursor-pointer"
                         onClick={() => setSelectedPlayerForDetail(player)}
                       >
-                        <td className="px-4 py-3 font-mono font-bold text-emerald-800 whitespace-nowrap">
+                        <td className="px-4 py-3 font-mono font-bold text-[#0F2744] whitespace-nowrap">
                           {player.id}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -767,7 +908,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                               <img
                                 src={player.photoUrl}
                                 alt={player.fullName}
-                                className="w-8 h-8 rounded-xl object-cover border border-emerald-500/50 shrink-0"
+                                className="w-8 h-8 rounded-xl object-cover border border-[#2B6CB0]/50 shrink-0"
                               />
                             ) : (
                               <div className="w-8 h-8 rounded-xl bg-gray-100 border border-gray-300 text-gray-600 flex items-center justify-center font-bold text-xs shrink-0">
@@ -778,7 +919,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold text-gray-900">{player.fullName}</span>
                                 {player.jerseyNumber !== undefined && (
-                                  <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-800 rounded text-[10px] font-mono font-black border border-emerald-300">
+                                  <span className="px-1.5 py-0.2 bg-[#EEF4FB] text-[#0F2744] rounded text-[10px] font-mono font-black border border-[#C7D8EC]">
                                     #{player.jerseyNumber}
                                   </span>
                                 )}
@@ -793,15 +934,15 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="font-bold text-gray-800">{player.primaryPosition}</div>
-                          <div className="text-[11px] text-emerald-700 font-medium">
-                            {team?.code === 'TIM_B' ? 'Tim B' : 'Tim A'}
+                          <div className="text-[11px] text-[#1D4E89] font-medium">
+                            {team?.name ? team.name.replace('Castindo ', '') : player.teamId}
                           </div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                               player.dominantFoot === 'Kiri'
-                                ? 'bg-purple-100 text-purple-800'
+                                ? 'bg-[#EEF4FB] text-[#1D4E89]'
                                 : player.dominantFoot === 'Keduanya'
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-gray-100 text-gray-800'
@@ -818,7 +959,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               player.status === 'active'
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                ? 'bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC]'
                                 : 'bg-gray-100 text-gray-600 border border-gray-200'
                             }`}
                           >
@@ -831,7 +972,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                         >
                           <button
                             onClick={() => setSelectedPlayerForDetail(player)}
-                            className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100"
+                            className="p-1.5 rounded-lg text-[#1D4E89] hover:bg-[#EEF4FB]"
                             title="Lihat Profil Komprehensif"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -877,130 +1018,44 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             </div>
           </div>
         ) : (
-          /* Grid Card View */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredPlayers.map((player) => {
-              const age = calculateAge(player.birthDate);
-              const team = teams.find((t) => t.id === player.teamId);
-              return (
-                <div
-                  key={player.id}
-                  onClick={() => setSelectedPlayerForDetail(player)}
-                  className="bg-white rounded-xl border border-gray-200 p-4 shadow-2xs hover:border-emerald-500 transition-all cursor-pointer flex flex-col justify-between space-y-3"
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-800 text-white font-bold flex items-center justify-center text-sm shadow-xs">
-                        {(player.nickname || player.fullName || 'P').charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-gray-900 text-sm">{player.fullName}</span>
-                          {player.jerseyNumber !== undefined && (
-                            <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-800 rounded text-[10px] font-mono font-black border border-emerald-300">
-                              #{player.jerseyNumber}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-gray-500 font-mono">
-                          {player.id} • "{player.nickname}"
-                        </div>
-                      </div>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        player.status === 'active'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {player.status === 'active' ? 'Aktif' : 'Arsip'}
-                    </span>
-                  </div>
+          /* Master-Detail Squad Cards View (CoachPro-inspired) */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Squad Card List */}
+            <div className="order-2 lg:order-1 lg:col-span-6 space-y-3">
+              {filteredPlayers.map((player) => {
+                const team = teams.find((t) => t.id === player.teamId);
+                const isSelected = activeSpotlightPlayer?.id === player.id;
+                return (
+                  <PlayerSquadListCard
+                    key={player.id}
+                    player={player}
+                    team={team}
+                    isSelected={isSelected}
+                    onSelect={() => setSelectedCardPlayerId(player.id)}
+                    onOpenDetail={() => setSelectedPlayerForDetail(player)}
+                  />
+                );
+              })}
+            </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-gray-100">
-                    <div>
-                      <span className="text-[10px] text-gray-400 block">Posisi 7v7</span>
-                      <span className="font-bold text-gray-800">{player.primaryPosition}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-gray-400 block">Kelahiran (Usia)</span>
-                      <span className="font-bold text-gray-800">
-                        {player.birthYear} ({age.years} thn)
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-gray-400 block">Kelompok Tim</span>
-                      <span className="font-bold text-emerald-800">{team?.name}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-gray-400 block">Kaki Dominan</span>
-                      <span className="font-bold text-gray-800">{player.dominantFoot}</span>
-                    </div>
-                  </div>
-
-                  {player.individualTarget && (
-                    <div className="p-2 bg-gray-50 rounded-lg text-[11px] text-gray-600 line-clamp-2">
-                      <strong className="text-gray-700">Target:</strong> {player.individualTarget}
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
-                    <span className="text-gray-400 text-[11px]">Bergabung: {formatIndonesianDate(player.joinDate)}</span>
-                    <div className="flex items-center gap-1">
-                      {canManagePlayers && (
-                        <>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPlayerToEdit(player);
-                              setIsFormOpen(true);
-                            }}
-                            className="p-1 rounded text-blue-700 hover:bg-blue-50"
-                            title="Edit Pemain"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleArchive(player.id, player.status);
-                            }}
-                            className="p-1 rounded text-amber-700 hover:bg-amber-50"
-                            title={player.status === 'active' ? 'Arsipkan Pemain' : 'Pulihkan'}
-                          >
-                            {player.status === 'active' ? (
-                              <Archive className="w-3.5 h-3.5" />
-                            ) : (
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(player.id, player.fullName);
-                            }}
-                            className="p-1 rounded text-rose-700 hover:bg-rose-50"
-                            title="Hapus Permanen"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedPlayerForDetail(player);
-                        }}
-                        className="font-bold text-emerald-700 hover:text-emerald-800 ml-1"
-                      >
-                        Lihat Rapor →
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {/* Right Elevated Player Spotlight Card */}
+            {activeSpotlightPlayer && activeSpotlightProfile && (
+              <div className="order-1 lg:order-2 lg:col-span-6 lg:sticky lg:top-24">
+                <PlayerSpotlightCard
+                  player={activeSpotlightPlayer}
+                  team={teams.find((t) => t.id === activeSpotlightPlayer.teamId)}
+                  profile={activeSpotlightProfile}
+                  canManagePlayers={canManagePlayers}
+                  onOpenDetail={(p) => setSelectedPlayerForDetail(p)}
+                  onEdit={(p) => {
+                    setPlayerToEdit(p);
+                    setIsFormOpen(true);
+                  }}
+                  onArchive={(p) => handleArchive(p.id, p.status)}
+                  onDelete={(p) => handleDelete(p.id, p.fullName)}
+                />
+              </div>
+            )}
           </div>
         )
       ) : (
@@ -1020,25 +1075,26 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             {players.length > 0 ? (
               <button
                 onClick={() => {
-                  setSelectedTeamId('all');
+                  setSelectedTeamId(coachScopedTeamId || 'all');
                   setStatusFilter('active');
                   setBirthYearFilter('all');
                   setPositionFilter('all');
+                  setPositionCategoryFilter('all');
                   setSearchTerm('');
                 }}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold hover:bg-emerald-800 shadow-xs"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#0F2744] text-white rounded-xl text-xs font-bold hover:bg-[#163C6B] shadow-xs"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Tampilkan Seluruh {players.length} Pemain</span>
               </button>
-            ) : (
+            ) : canManagePlayers ? (
               <>
                 <button
                   onClick={() => {
                     setPlayerToEdit(null);
                     setIsFormOpen(true);
                   }}
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold hover:bg-emerald-800 shadow-xs"
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg text-xs font-bold hover:bg-[#0F2744] shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah Pemain Baru</span>
@@ -1051,6 +1107,15 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                   <span>Impor CSV</span>
                 </button>
               </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => refreshData()}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-xl text-xs font-bold hover:bg-[#1D6483] shadow-xs cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Muat Ulang Database Pemain</span>
+              </button>
             )}
           </div>
         </div>

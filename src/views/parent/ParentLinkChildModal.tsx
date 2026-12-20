@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface ParentLinkChildModalProps {
   isOpen: boolean;
@@ -57,32 +58,23 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
     setSuccessMsg(null);
 
     const cleanCode = inviteCode.trim().toUpperCase();
-    const matchedInvite = parentInviteCodes.find(
-      (inv) => inv.code.trim().toUpperCase() === cleanCode && !inv.isUsed
-    );
-
-    if (!matchedInvite) {
-      setErrorMsg(
-        'Kode undangan tidak valid, kadaluarsa, atau sudah pernah digunakan. Silakan hubungi admin/pelatih akademi.'
-      );
-      setIsSubmitting(false);
-      return;
-    }
 
     try {
-      await submitParentLinkRequest({
+      const req = await submitParentLinkRequest({
         parentId: currentUser.id,
         parentName: currentUser.name,
         parentEmail: currentUser.email,
         parentPhone: currentUser.phone,
         relationship,
-        playerId: matchedInvite.playerId,
+        playerId: '',
         inviteCodeUsed: cleanCode,
-        notes: `Tautan mandiri menggunakan kode undangan resmi ${cleanCode}`,
+        notes: `Tautan menggunakan kode undangan resmi ${cleanCode}`,
       });
 
       setSuccessMsg(
-        `Sukses! Profil ananda ${matchedInvite.playerName} (${matchedInvite.playerId}) berhasil dihubungkan ke akun Anda.`
+        req.status === 'approved'
+          ? `Sukses! Profil ananda ${req.playerName || req.playerId} berhasil dihubungkan ke akun Anda.`
+          : `Permohonan tautan dengan kode ${cleanCode} berhasil dikirim ke Administrator untuk konfirmasi akhir.`
       );
       setInviteCode('');
       if (onLinked) onLinked();
@@ -90,7 +82,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
         onClose();
       }, 1800);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal memproses tautan akun.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal memproses tautan akun.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -133,7 +125,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
       setNotes('');
       if (onLinked) onLinked();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal mengirimkan permohonan tautan.');
+      setErrorMsg(formatUserErrorMessage(err, 'Gagal mengirimkan permohonan tautan.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -147,19 +139,19 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-emerald-950 text-white border-b border-emerald-800">
+        <div className="flex items-center justify-between px-6 py-4 bg-[#0F2744] text-white border-b border-[#1C3D63]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-bold">
+            <div className="w-9 h-9 rounded-xl bg-[#1D4E89] flex items-center justify-center text-white font-bold">
               <UserPlus className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Hubungkan Profil Anak</h2>
-              <p className="text-xs text-emerald-300">Akses Pemantauan Performa Pemain</p>
+              <p className="text-xs text-[#BFDBFE]">Akses Pemantauan Performa Pemain</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-300 hover:text-white hover:bg-emerald-800/80 rounded-lg transition-colors"
+            className="p-1.5 text-[#BFDBFE] hover:text-white hover:bg-[#0F2744]/80 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -172,7 +164,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
             onClick={() => { setLinkMode('invite_code'); setErrorMsg(null); }}
             className={`py-2 px-3 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               linkMode === 'invite_code'
-                ? 'bg-white text-emerald-800 shadow-xs'
+                ? 'bg-white text-[#0F2744] shadow-xs'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
@@ -184,7 +176,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
             onClick={() => { setLinkMode('request'); setErrorMsg(null); }}
             className={`py-2 px-3 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               linkMode === 'request'
-                ? 'bg-white text-emerald-800 shadow-xs'
+                ? 'bg-white text-[#0F2744] shadow-xs'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
@@ -196,8 +188,8 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
         {/* Content Body */}
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
           {successMsg && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs font-semibold text-emerald-800">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="p-3 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl flex items-center gap-2 text-xs font-semibold text-[#0F2744]">
+              <CheckCircle2 className="w-4 h-4 text-[#1D4E89] shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -210,9 +202,9 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
 
           {linkMode === 'invite_code' ? (
             <form onSubmit={handleLinkByInviteCode} className="space-y-4">
-              <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-emerald-950">
+              <div className="p-3.5 bg-[#EEF4FB]/70 border border-[#C7D8EC] rounded-xl text-xs text-[#0F2744]">
                 <span className="font-bold block mb-1">Mempunyai Kode Undangan Akademi?</span>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">
+                <p className="text-[11px] text-[#0F2744] leading-relaxed">
                   Masukkan kode undangan yang diberikan oleh staf admin atau pelatih untuk menghubungkan profil ananda secara instan (contoh: <code>INV-CFA2026001-A1B2</code>).
                 </p>
               </div>
@@ -226,7 +218,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
                   placeholder="Masukkan kode undangan (contoh: INV-...)"
-                  className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-xs font-mono uppercase tracking-wider focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-xs font-mono uppercase tracking-wider focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -235,7 +227,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                 <select
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="Ayah">Ayah Kandung</option>
                   <option value="Ibu">Ibu Kandung</option>
@@ -254,7 +246,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="px-5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{isSubmitting ? 'Memverifikasi...' : 'Hubungkan Sekarang'}</span>
@@ -275,7 +267,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                 <select
                   value={selectedPlayerId}
                   onChange={(e) => setSelectedPlayerId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="">-- Pilih Nama Pemain --</option>
                   {activePlayers.map((p) => {
@@ -294,7 +286,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                 <select
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="Ayah">Ayah Kandung</option>
                   <option value="Ibu">Ibu Kandung</option>
@@ -309,7 +301,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Contoh: Mengajukan akses untuk memantau perkembangan Kevin..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -324,7 +316,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="px-5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isSubmitting ? 'Mengirim...' : 'Kirim Permohonan'}</span>
@@ -356,7 +348,7 @@ export const ParentLinkChildModal: React.FC<ParentLinkChildModalProps> = ({
                         </span>
                       )}
                       {req.status === 'approved' && (
-                        <span className="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">
+                        <span className="px-2 py-1 bg-[#EEF4FB] text-[#0F2744] rounded-full font-bold text-[10px]">
                           Terhubung
                         </span>
                       )}

@@ -64,7 +64,7 @@ export interface TssSummaryMetrics {
  * Formula: TSS = (Duration * RPE) / 6
  */
 export function calculateSessionTSS(durationMinutes: number, rpe: number | null): number {
-  if (!rpe || rpe <= 0 || !durationMinutes || durationMinutes <= 0) return 0;
+  if (rpe === null || rpe === undefined || rpe <= 0 || !durationMinutes || durationMinutes <= 0) return 0;
   return Math.round((durationMinutes * rpe) / 6);
 }
 
@@ -82,7 +82,7 @@ export function getTsbStatus(tsb: number, hasData: boolean = true): TsbStatusInf
       badgeBorder: 'border-gray-300',
       dotColor: 'bg-gray-400',
       description: 'Belum ada catatan beban latihan RPE untuk menghitung dinamika TSS, CTL, ATL, dan TSB.',
-      coachingAdvice: 'Input nilai RPE (skala 1-10) setelah sesi latihan selesai untuk mengaktifkan pemantauan kebugaran & kelelahan otomatis.',
+      coachingAdvice: 'Input nilai RPE (skala 0-10) setelah sesi latihan selesai untuk mengaktifkan pemantauan kebugaran & kelelahan otomatis.',
     };
   }
 
@@ -230,9 +230,9 @@ export function calculateTssMetrics(
   const daysCount = options?.days || 42;
   const refDate = options?.referenceDate ? new Date(options.referenceDate) : new Date();
 
-  // Filter valid loads with rpe and duration
+  // Filter valid loads with rpe (including 0 = Istirahat) and duration
   const validLoads = (loads || []).filter(
-    (l) => l && l.rpe !== null && l.rpe > 0 && l.actualDurationMinutes > 0
+    (l) => l && l.rpe !== null && l.rpe !== undefined && l.rpe >= 0 && l.actualDurationMinutes > 0
   );
 
   const hasData = validLoads.length > 0;
@@ -253,7 +253,7 @@ export function calculateTssMetrics(
     const rawDate = l.sessionDate ? String(l.sessionDate) : '';
     const dStr = rawDate.includes('T') ? rawDate.split('T')[0] : (rawDate || new Date().toISOString().split('T')[0]);
     const sessionTSS = calculateSessionTSS(l.actualDurationMinutes, l.rpe);
-    const sessionAU = l.trainingLoad || l.actualDurationMinutes * (l.rpe || 1);
+    const sessionAU = l.trainingLoad ?? l.actualDurationMinutes * (l.rpe ?? 0);
 
     const existing = dailyLoadsMap.get(dStr) || {
       tss: 0,

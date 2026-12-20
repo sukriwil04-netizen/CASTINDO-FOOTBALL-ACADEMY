@@ -19,9 +19,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useData } from '../context/DataContext.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
 import { PlayerRegistration, RegistrationStatus } from '../types/database.ts';
 import { RegistrationDetailModal } from '../components/registration/RegistrationDetailModal.tsx';
 import { calculateAgeGroup } from '../utils/ageGroup.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 
 interface PlayerVerificationViewProps {
   onOpenRegistrationForm?: () => void;
@@ -30,6 +32,7 @@ interface PlayerVerificationViewProps {
 export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
   onOpenRegistrationForm,
 }) => {
+  const { currentUser } = useAuth();
   const { registrations, refreshData, isLoading, approveRegistration } = useData();
 
   const [activeTab, setActiveTab] = useState<RegistrationStatus | 'all'>('pending');
@@ -44,6 +47,16 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
 
   const handleQuickApprove = async (e: React.MouseEvent, reg: PlayerRegistration) => {
     e.stopPropagation();
+    if (reg.duplicateWarning?.isDuplicate) {
+      setSelectedRegistration(reg);
+      setIsDetailModalOpen(true);
+      setErrorMessage(
+        `Terdeteksi potensi data ganda untuk "${reg.fullName}". Harap tinjau detail berkas sebelum menyetujui.`
+      );
+      setTimeout(() => setErrorMessage(null), 5000);
+      return;
+    }
+
     setApprovingId(reg.id);
     setErrorMessage(null);
     try {
@@ -52,14 +65,14 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
       await approveRegistration(reg.id, {
         teamId,
         adminNotes: 'Terverifikasi memenuhi kriteria kelompok usia akademi CFA',
-        reviewerName: 'Mohammad Wildan Kemal Pasha',
-        overrideDuplicate: true,
+        reviewerName: currentUser?.name || 'Administrator CFA',
+        overrideDuplicate: false,
       });
       await refreshData();
       setSuccessToast(`Pemain "${reg.fullName}" berhasil diverifikasi memenuhi kriteria dan Player ID resmi telah diterbitkan!`);
       setTimeout(() => setSuccessToast(null), 4500);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal memverifikasi pemain');
+      setErrorMessage(formatUserErrorMessage(err, 'Gagal memverifikasi pemain'));
       setTimeout(() => setErrorMessage(null), 5000);
     } finally {
       setApprovingId(null);
@@ -128,23 +141,23 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-green-900 rounded-2xl p-6 text-white shadow-lg border border-emerald-700/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#0F2744] via-[#15365E] to-[#1D4E89] rounded-2xl p-6 text-white shadow-lg border border-[#1D4E89]/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#1D4E89]/30 text-[#DCE8F8] border border-[#3B74B5]/30">
               Manajemen Pendaftaran Mandiri
             </span>
             {counts.pending > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 animate-pulse">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/15 text-[#EEF4FB] border border-white/25">
                 {counts.pending} Perlu Diverifikasi
               </span>
             )}
           </div>
           <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
-            <ShieldCheck className="w-7 h-7 text-emerald-300" />
+            <ShieldCheck className="w-7 h-7 text-[#BFDBFE]" />
             Verifikasi Data Pemain
           </h1>
-          <p className="text-emerald-100/90 text-sm max-w-2xl mt-1">
+          <p className="text-[#EEF4FB]/90 text-sm max-w-2xl mt-1">
             Tinjau formulir pendaftaran mandiri yang diisi oleh calon pemain, lakukan pengecekan data ganda, dan terbitkan Player ID resmi untuk masuk ke Tim A atau Tim B.
           </p>
         </div>
@@ -156,14 +169,14 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
             className="flex-1 md:flex-initial px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl font-semibold text-xs border border-white/20 transition flex items-center justify-center gap-2 shadow-xs"
             title="Salin tautan formulir pendaftaran mandiri untuk dibagikan ke calon pemain atau orang tua"
           >
-            {isCopied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4 text-emerald-200" />}
+            {isCopied ? <Check className="w-4 h-4 text-[#BFDBFE]" /> : <Copy className="w-4 h-4 text-[#DCE8F8]" />}
             {isCopied ? 'Tautan Disalin!' : 'Salin Tautan Formulir HP'}
           </button>
 
           {onOpenRegistrationForm && (
             <button
               onClick={onOpenRegistrationForm}
-              className="flex-1 md:flex-initial px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md"
+              className="flex-1 md:flex-initial px-4 py-2.5 bg-white hover:bg-[#EEF4FB] text-[#0F2744] rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md"
             >
               <ExternalLink className="w-4 h-4" />
               Buka Formulir Pemain
@@ -222,18 +235,18 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
           onClick={() => setActiveTab('approved')}
           className={`p-4 rounded-2xl border transition cursor-pointer ${
             activeTab === 'approved'
-              ? 'bg-emerald-50/90 border-emerald-400 ring-2 ring-emerald-300 shadow-md'
-              : 'bg-white border-gray-200 hover:border-emerald-300 shadow-2xs'
+              ? 'bg-[#EEF4FB]/90 border-[#3B74B5] ring-2 ring-[#3B74B5]/40 shadow-md'
+              : 'bg-white border-gray-200 hover:border-[#C7D8EC] shadow-2xs'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-800">Disetujui</span>
-            <span className="p-1.5 bg-emerald-100 rounded-lg text-emerald-700">
+            <span className="text-xs font-semibold text-[#0F2744]">Disetujui</span>
+            <span className="p-1.5 bg-[#EEF4FB] rounded-lg text-[#1D4E89]">
               <CheckCircle2 className="w-4 h-4" />
             </span>
           </div>
-          <div className="text-2xl font-black text-emerald-950 mt-2">{counts.approved}</div>
-          <p className="text-[11px] text-emerald-600 mt-0.5">Aktif di database utama</p>
+          <div className="text-2xl font-black text-[#0F2744] mt-2">{counts.approved}</div>
+          <p className="text-[11px] text-[#1D4E89] mt-0.5">Aktif di database utama</p>
         </div>
 
         <div
@@ -257,14 +270,14 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
 
       {/* Notification Toast Banners */}
       {successToast && (
-        <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-2xl flex items-center justify-between text-xs sm:text-sm text-emerald-900 font-semibold shadow-xs animate-in fade-in">
+        <div className="p-4 bg-[#EEF4FB] border border-[#C7D8EC] rounded-2xl flex items-center justify-between text-xs sm:text-sm text-[#0F2744] font-semibold shadow-xs animate-in fade-in">
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 text-[#1D4E89] shrink-0" />
             <span>{successToast}</span>
           </div>
           <button
             onClick={() => setSuccessToast(null)}
-            className="text-emerald-700 hover:text-emerald-950 font-bold px-2 py-1"
+            className="text-[#1D4E89] hover:text-[#0F2744] font-bold px-2 py-1"
           >
             ✕
           </button>
@@ -293,12 +306,12 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
             onClick={() => setActiveTab('all')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
               activeTab === 'all'
-                ? 'bg-emerald-900 text-white shadow-xs'
+                ? 'bg-[#15365E] text-white shadow-xs'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
             Semua Pengajuan
-            <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'all' ? 'bg-emerald-800 text-white' : 'bg-gray-200 text-gray-700'}`}>
+            <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'all' ? 'bg-[#0F2744] text-white' : 'bg-gray-200 text-gray-700'}`}>
               {counts.all}
             </span>
           </button>
@@ -335,12 +348,12 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
             onClick={() => setActiveTab('approved')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
               activeTab === 'approved'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-gray-600 hover:bg-emerald-50'
+                ? 'bg-[#1D4E89] text-white shadow-xs'
+                : 'text-gray-600 hover:bg-[#EEF4FB]'
             }`}
           >
             Disetujui
-            <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'approved' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+            <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'approved' ? 'bg-[#1D4E89] text-white' : 'bg-[#EEF4FB] text-[#0F2744]'}`}>
               {counts.approved}
             </span>
           </button>
@@ -369,7 +382,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
               placeholder="Cari berdasarkan nama lengkap, panggilan, nomor registrasi, atau sekolah..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#1D4E89]"
             />
           </div>
 
@@ -378,7 +391,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
             <select
               value={selectedPosition}
               onChange={(e) => setSelectedPosition(e.target.value)}
-              className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-700 focus:outline-hidden focus:ring-2 focus:ring-[#1D4E89]"
             >
               <option value="all">Semua Posisi</option>
               {positions.map((pos) => (
@@ -394,11 +407,11 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
         {isLoading ? (
           <div className="py-12 px-4 rounded-xl border border-gray-200 bg-white shadow-2xs">
             <div className="flex flex-col items-center justify-center space-y-3">
-              <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin" />
+              <RefreshCw className="w-8 h-8 text-[#1D4E89] animate-spin" />
               <p className="text-sm font-bold text-gray-800">Memuat berkas pendaftaran atlet dari server...</p>
               <p className="text-xs text-gray-500">Memverifikasi pengajuan pendaftaran mandiri orang tua/wali murid.</p>
             </div>
-            <div className="space-y-3 animate-pulse pt-6 mt-4 border-t border-gray-100">
+            <div className="space-y-3 opacity-80 pt-6 mt-4 border-t border-gray-100">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="h-16 bg-gray-100 rounded-xl w-full" />
               ))}
@@ -428,7 +441,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
               >
                 {/* Left: Player Info */}
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-100 to-green-100 border border-emerald-200 flex items-center justify-center text-emerald-800 font-extrabold text-sm shrink-0 overflow-hidden shadow-2xs">
+                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EEF4FB] to-[#C7D8EC] border border-[#C7D8EC] flex items-center justify-center text-[#0F2744] font-extrabold text-sm shrink-0 overflow-hidden shadow-2xs">
                     {reg.photoUrl ? (
                       <img src={reg.photoUrl} alt={reg.fullName} className="w-full h-full object-cover" />
                     ) : (
@@ -452,7 +465,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 mt-1">
                       <span>Lahir: <strong className="text-gray-700">{reg.birthDate}</strong> ({reg.birthYear})</span>
                       <span>•</span>
-                      <span>Posisi: <strong className="text-emerald-700">{reg.primaryPosition}</strong> ({reg.dominantFoot})</span>
+                      <span>Posisi: <strong className="text-[#1D4E89]">{reg.primaryPosition}</strong> ({reg.dominantFoot})</span>
                       <span>•</span>
                       <span>Sekolah: <strong className="text-gray-700">{reg.school}</strong></span>
                     </div>
@@ -471,7 +484,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
                 <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
                   <div className="text-right">
                     {reg.status === 'approved' && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EEF4FB] text-[#0F2744]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Disetujui ({reg.approvedPlayerId})
                       </span>
@@ -509,7 +522,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
                         type="button"
                         onClick={(e) => handleQuickApprove(e, reg)}
                         disabled={approvingId === reg.id}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#1D4E89] hover:bg-[#1D4E89] text-white shadow-xs flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
                         title="Verifikasi langsung bahwa pemain memenuhi kriteria dan terbitkan Player ID"
                       >
                         {approvingId === reg.id ? (
@@ -532,7 +545,7 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
                         e.stopPropagation();
                         handleOpenDetail(reg);
                       }}
-                      className="p-2 rounded-xl text-emerald-800 bg-emerald-50 hover:bg-emerald-100 transition"
+                      className="p-2 rounded-xl text-[#0F2744] bg-[#EEF4FB] hover:bg-[#EEF4FB] transition"
                       title="Buka Formulir Lengkap"
                     >
                       <ChevronRight className="w-4 h-4" />

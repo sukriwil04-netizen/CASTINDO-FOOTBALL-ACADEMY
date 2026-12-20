@@ -1,5 +1,67 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-cfa-navy: #0F2744;
+  --color-cfa-blue: #1D4E89;
+  --color-cfa-orange: #1D4E89;
+  --color-cfa-canvas: #F5F7FA;
+  --color-cfa-ice: #EEF4FB;
+}
+
+:root {
+  --cfa-navy: #0F2744;
+  --cfa-navy-deep: #0A1B30;
+  --cfa-blue: #1D4E89;
+  --cfa-orange: #1D4E89;
+  --cfa-orange-hover: #163C6B;
+  --cfa-canvas: #F5F7FA;
+  --cfa-ice: #EEF4FB;
+  --cfa-surface: #FFFFFF;
+  --cfa-border: #DCE4EE;
+  --cfa-ink: #0F2744;
+  --cfa-muted: #475D78;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    background-color: var(--cfa-canvas);
+    color: var(--cfa-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+.cfa-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Standalone PWA safe-area support for notched iOS/Android devices */
+@media all and (display-mode: standalone) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;

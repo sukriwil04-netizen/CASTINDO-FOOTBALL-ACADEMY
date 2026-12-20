@@ -129,19 +129,19 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Zap className="w-5 h-5 text-emerald-400" />
+            <Zap className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? 'Edit Hasil Tes Fisik/Motorik' : 'Catat Pengukuran Tes Motorik & Fisik'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Peralatan Lapangan: Bola & Marker • Pengukuran Baseline & Follow-up
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800">
+          <button onClick={onClose} className="p-1 rounded-lg text-[#DCE8F8] hover:bg-[#0F2744]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -160,7 +160,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
               <select
                 value={playerId}
                 onChange={(e) => setPlayerId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
                 {activePlayers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -177,7 +177,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -187,7 +187,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
             <select
               value={testId}
               onChange={(e) => setTestId(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-semibold text-gray-900"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold text-gray-900"
             >
               {motorTests.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -198,13 +198,13 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
           </div>
 
           {selectedTest && (
-            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 space-y-1 text-emerald-950">
+            <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC] space-y-1 text-[#0F2744]">
               <div className="font-bold text-[11px]">Tujuan & Protokol Pelaksanaan:</div>
-              <p className="text-[11px] text-emerald-900">{selectedTest.objective}</p>
+              <p className="text-[11px] text-[#0F2744]">{selectedTest.objective}</p>
               <p className="text-[10px] text-gray-600 italic mt-1 font-mono">
                 Protokol: {selectedTest.protocol}
               </p>
-              <div className="text-[10px] text-emerald-800 font-semibold pt-1">
+              <div className="text-[10px] text-[#0F2744] font-semibold pt-1">
                 Alat: {selectedTest.equipment} • {selectedTest.higherIsBetter ? 'Angka lebih tinggi lebih baik' : 'Waktu lebih cepat (kecil) lebih baik'}
               </div>
             </div>
@@ -222,7 +222,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
                 placeholder="Contoh: 2.18"
                 value={numericValue}
                 onChange={(e) => setNumericValue(e.target.value === '' ? '' : Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-black text-emerald-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-sm font-black text-[#0F2744] border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -233,7 +233,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
                 required
                 value={testerName}
                 onChange={(e) => setTesterName(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -245,7 +245,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
               placeholder="Contoh: Lapangan rumput kering, sepatu sepak bola standar, pagi hari..."
               value={executionCondition}
               onChange={(e) => setExecutionCondition(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -256,21 +256,21 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
               placeholder="Contoh: Terlihat frekuensi langkah lebih rapat saat dribble slalom; tidak ada tanda keluhan fisik..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
           {/* Publication to Parents Toggle */}
-          <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+          <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC]">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={publishedToParents}
                 onChange={(e) => setPublishedToParents(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#1D4E89] focus:ring-[#1D4E89]"
               />
               <div className="text-xs">
-                <span className="font-bold text-emerald-950 block">
+                <span className="font-bold text-[#0F2744] block">
                   Publikasikan Hasil ke Dashboard Orang Tua / Wali Murid
                 </span>
                 <span className="text-gray-600 leading-relaxed block">
@@ -291,7 +291,7 @@ export const MotorResultModal: React.FC<MotorResultModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg font-bold hover:bg-[#0F2744] shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Hasil Pengukuran'}</span>

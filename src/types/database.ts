@@ -13,6 +13,7 @@ export interface User {
   linkedPlayerIds?: string[]; // IDs of children this parent is linked to
   relationship?: string; // 'Ayah' | 'Ibu' | 'Wali'
   status?: UserStatus; // For parent accounts: 'pending' (waiting for admin verification), 'approved', 'rejected'
+  requestedRole?: 'head_coach' | 'assistant_coach' | null;
   approvedAt?: string;
   approvedBy?: string;
   rejectionReason?: string;
@@ -56,6 +57,8 @@ export interface Player {
   playingExperience?: string; // Lama pengalaman bermain sepak bola
   previousClub?: string; // Klub atau akademi sebelumnya
   additionalNotes?: string; // Keterangan tambahan
+  parentId?: string;
+  guardianIds?: string[];
   guardianName: string;
   guardianContact: string; // phone/WA (restricted access)
   guardianRelation: string; // 'Ayah' | 'Ibu' | 'Wali'
@@ -96,6 +99,7 @@ export interface TrainingSession {
   plannedDurationMinutes: number; // e.g. 75
   actualDurationMinutes: number;
   equipment: string; // 'Bola (15), Marker (30)'
+  location?: string; // 'Lapangan Utama Castindo'
   evaluationNotes?: string;
   status: SessionStatus;
   createdAt: string;
@@ -108,21 +112,51 @@ export interface AttendanceRecord {
   id: string;
   sessionId: string;
   playerId: string;
+  teamId?: string;
+  parentId?: string;
+  guardianIds?: string[];
   status: AttendanceStatus;
   actualMinutes: number;
   notes?: string;
   recordedAt: string;
 }
 
+export interface TrainingLoadRevisionEntry {
+  previousRpe: number | null;
+  newRpe: number;
+  previousDurationMinutes: number;
+  newDurationMinutes: number;
+  revisedByRole: 'coach' | 'parent';
+  revisedByName: string;
+  reason?: string;
+  revisedAt: string;
+}
+
 export interface TrainingLoadRecord {
   id: string;
   sessionId: string;
   playerId: string;
+  teamId?: string;
+  parentId?: string;
+  guardianIds?: string[];
   sessionDate: string;
   actualDurationMinutes: number;
-  rpe: number | null; // Scale 1 to 10 (Foster / Borg Session-RPE), null if not filled
+  rpe: number | null; // Scale 0 to 10 (Borg CR-10 Session-RPE), null if pending/not filled
   trainingLoad: number | null; // actualDurationMinutes * rpe (AU), null if rpe is null
   playerResponseNotes?: string;
+  rpeStatus?: 'pending' | 'submitted';
+  rpeSubmittedByRole?: 'coach' | 'parent';
+  rpeSubmittedByName?: string;
+  submittedAt?: string;
+  originalRpe?: number | null;
+  originalDurationMinutes?: number;
+  originalSubmittedByRole?: 'coach' | 'parent';
+  originalSubmittedByName?: string;
+  originalSubmittedAt?: string;
+  revisedByCoachName?: string;
+  revisedAt?: string;
+  revisionReason?: string;
+  revisionHistory?: TrainingLoadRevisionEntry[];
   recordedAt: string;
 }
 
@@ -131,6 +165,9 @@ export type ScaleScore = 1 | 2 | 3 | 4 | null; // 1-4 scale, null = belum dinila
 export interface TechnicalTacticalEvaluation {
   id: string;
   playerId: string;
+  teamId?: string;
+  parentId?: string;
+  guardianIds?: string[];
   date: string;
   context: 'Latihan' | 'Pertandingan 7v7' | 'Internal Game';
   evaluatorName: string;
@@ -182,6 +219,9 @@ export interface MotorTest {
 export interface MotorTestResult {
   id: string;
   playerId: string;
+  teamId?: string;
+  parentId?: string;
+  guardianIds?: string[];
   testId: string;
   date: string;
   numericValue: number;
@@ -211,6 +251,9 @@ export type LtadStatus =
 export interface LtadGoal {
   id: string;
   playerId: string;
+  teamId?: string;
+  parentId?: string;
+  guardianIds?: string[];
   setDate: string;
   reviewDate: string;
   domain: LtadDomain;
@@ -235,6 +278,7 @@ export type PromotionRecommendation =
 export interface PromotionReview {
   id: string;
   playerId: string;
+  teamId?: string;
   reviewDate: string;
   coachesInvolved: string[]; // ['Coach Rian', 'Coach Doni']
   // Evaluation aspects (1-4 scale)
@@ -280,6 +324,7 @@ export interface PlayerRegistration {
 
   // Parent / Guardian Account Link
   parentId?: string; // Linked parent user ID
+  guardianIds?: string[];
   guardianName?: string;
   guardianContact?: string; // Phone / WhatsApp
   guardianRelation?: string; // 'Ayah' | 'Ibu' | 'Wali'
@@ -353,6 +398,7 @@ export interface ParentAuditLog {
     | 'UPLOAD_PHOTO'
     | 'REQUEST_IDENTITY_CHANGE'
     | 'APPROVE_IDENTITY_CHANGE'
+    | 'SUBMIT_REGISTRATION'
     | 'LINK_APPROVED'
     | 'DIRECT_LINK'
     | 'APPROVE_PARENT_ACCOUNT'
@@ -408,6 +454,351 @@ export interface MatchRecord {
   createdAt: string;
 }
 
+export type CoachAttendanceStatus = 'present' | 'late' | 'excused' | 'absent';
+
+export interface CoachAttendanceRecord {
+  id: string;
+  coachId: string;
+  coachName: string;
+  date: string; // 'YYYY-MM-DD'
+  teamId?: string;
+  sessionId?: string;
+  location?: string;
+  status: CoachAttendanceStatus;
+  checkInTime: string; // 'HH:mm'
+  checkOutTime?: string; // 'HH:mm'
+  notes?: string;
+  recordedAt: string;
+  updatedAt?: string;
+}
+
+export type EducationLearningStatus = 'not_started' | 'in_progress' | 'completed';
+
+export interface CoachEducationProgress {
+  id: string; // `${userId}_${moduleId}`
+  userId: string;
+  moduleId: string;
+  category: string;
+  status: EducationLearningStatus;
+  notes?: string;
+  completedAt?: string;
+  updatedAt: string;
+}
+
+export type AcademyEventCategory =
+  | 'match'
+  | 'tournament'
+  | 'festival'
+  | 'coaching_clinic'
+  | 'meeting'
+  | 'testing'
+  | 'other';
+
+export interface AcademyEvent {
+  id: string;
+  title: string;
+  category: AcademyEventCategory;
+  date: string; // 'YYYY-MM-DD'
+  time: string; // '08:00 - 11:00 WIB'
+  location: string;
+  teamId: string; // 'all' | teamId
+  opponentName?: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  resultSummary?: string;
+  evaluationNotes?: string;
+  reminderEnabled?: boolean;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CoachCertificate {
+  id: string;
+  title: string;
+  issuer: string;
+  year: string;
+  credentialNumber?: string;
+}
+
+export interface CoachTrainingHistoryItem {
+  id: string;
+  title: string;
+  organizer: string;
+  date: string;
+  notes?: string;
+}
+
+export interface CoachProfile {
+  id: string;
+  userId?: string;
+  name: string;
+  role: 'admin' | 'head_coach' | 'assistant_coach';
+  assignedTeamId?: string;
+  ageGroupsCoached: string[];
+  licenseLevel: string;
+  experienceYears: number;
+  specialization?: string;
+  bio?: string;
+  avatarUrl?: string;
+  certificates: CoachCertificate[];
+  trainingHistory: CoachTrainingHistoryItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PitchType =
+  | 'full'
+  | 'half_vertical'
+  | 'half_left'
+  | 'half_right'
+  | 'perspective_half'
+  | 'perspective_full'
+  | 'penalty_box'
+  | 'blank_turf';
+
+export type CoachBoardSport = 'Football' | 'Futsal' | 'Mini Soccer';
+
+export type PitchBackgroundPreset =
+  | 'turf_dark'
+  | 'grass_bright'
+  | 'court_blue'
+  | 'wood_tan'
+  | 'white'
+  | 'black'
+  | 'custom_color'
+  | 'custom_image';
+
+export interface PitchAppearanceConfig {
+  linesVisible?: boolean;
+  fieldPattern?: 'mown' | 'flat';
+  backgroundPreset?: PitchBackgroundPreset;
+  backgroundColor?: string;
+  customImageUrl?: string;
+}
+
+export type BoardToolMode =
+  | 'select'
+  | 'lines'
+  | 'areas'
+  | 'formations'
+  | 'freehand'
+  | 'text'
+  | 'equipment'
+  | 'pitch';
+
+export type BoardEaseType = 'linear' | 'ease-in-out' | 'ease-out';
+
+export type LineToolStyle =
+  | 'solid'
+  | 'arrow'
+  | 't_stop'
+  | 'arc'
+  | 'arc_arrow'
+  | 'double_arrow'
+  | 'cross'
+  | 'dashed'
+  | 'dashed_arrow'
+  | 'dashed_t_stop'
+  | 'dashed_arc'
+  | 'dashed_arc_arrow'
+  | 'triple_dot_arrow'
+  | 'dashed_cross'
+  | 'wavy_arrow'
+  | 'zigzag_arrow'
+  | 'zigzag_t_stop';
+
+export type AreaToolStyle =
+  | 'circle'
+  | 'ellipse'
+  | 'rect'
+  | 'polygon'
+  | 'dashed_circle'
+  | 'dashed_ellipse'
+  | 'dashed_rect'
+  | 'dashed_polygon';
+
+export type FormationToolStyle = 'squad4' | 'triangle3';
+
+export type EquipmentKind =
+  | 'ball_classic'
+  | 'ball_blue'
+  | 'ball_red'
+  | 'cone_orange'
+  | 'cone_blue'
+  | 'cone_red'
+  | 'cone_yellow'
+  | 'pole_red'
+  | 'pole_yellow'
+  | 'pole_white'
+  | 'flag_red'
+  | 'flag_yellow'
+  | 'flag_white'
+  | 'stick_red'
+  | 'stick_yellow'
+  | 'stick_white'
+  | 'disc_red'
+  | 'disc_blue'
+  | 'disc_yellow'
+  | 'disc_white'
+  | 'ring_red'
+  | 'ring_blue'
+  | 'ring_yellow'
+  | 'ring_white'
+  | 'ladder_red_black'
+  | 'ladder_yellow'
+  | 'ladder_red'
+  | 'ladder_tan'
+  | 'mannequin_yellow'
+  | 'mannequin_red_yellow'
+  | 'mannequin_red_black'
+  | 'goal_flat'
+  | 'rebounder_left'
+  | 'rebounder_right'
+  | 'popup_goal_left'
+  | 'popup_goal_right'
+  | 'rebounder_yellow'
+  | 'marker_c_black'
+  | 'marker_c_brown'
+  | 'marker_c_gold'
+  | 'hurdle_wood_ladder'
+  | 'box_wood_h'
+  | 'box_wood_v'
+  | 'bench_wood'
+  | 'passing_arc'
+  | 'hurdle_white_1'
+  | 'hurdle_white_2'
+  | 'target_grid'
+  | 'dumbbell'
+  | 'trampoline'
+  | 'mat_blue'
+  | 'ball_tennis'
+  | 'ball_volleyball'
+  | 'ball_basket'
+  | 'ball_futsal'
+  | 'ball_red_futsal'
+  | 'puck_black'
+  | 'ball_american'
+  | 'ball_rugby'
+  | 'ball_golf';
+
+export interface BoardPoint {
+  x: number;
+  y: number;
+}
+
+export interface FormationNode extends BoardPoint {
+  id: string;
+  label?: string;
+}
+
+export type CoachBoardElement =
+  | {
+      id: string;
+      kind: 'player';
+      variant: 'jersey' | 'circle';
+      x: number;
+      y: number;
+      number?: number;
+      label?: string;
+      color: string;
+      outlineColor: string;
+      scale?: number;
+      opacity?: number;
+    }
+  | {
+      id: string;
+      kind: 'line';
+      style: LineToolStyle;
+      points: BoardPoint[];
+      strokeColor: string;
+      strokeWidth: number;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'area';
+      style: AreaToolStyle;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      rotation?: number;
+      strokeColor: string;
+      fillColor: string;
+      strokeWidth: number;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'formation';
+      style: FormationToolStyle;
+      nodes: FormationNode[];
+      lineColor: string;
+      outlineColor: string;
+      fillColor: string;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'freehand';
+      points: BoardPoint[];
+      strokeColor: string;
+      strokeWidth: number;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'text';
+      x: number;
+      y: number;
+      text: string;
+      fontSize: number;
+      textColor: string;
+      borderColor: string;
+      fillColor: string;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'equipment';
+      equipment: EquipmentKind;
+      x: number;
+      y: number;
+      scale: number;
+      rotation: number;
+      opacity: number;
+    };
+
+export interface CoachBoardFrame {
+  id: string;
+  durationSec: number;
+  ease: BoardEaseType;
+  elements: CoachBoardElement[];
+}
+
+export type CoachBoardCategory =
+  | 'Taktik Pertandingan'
+  | 'Drill Latihan'
+  | 'Set Piece'
+  | 'Transisi'
+  | 'Formasi Tim';
+
+export interface CoachBoard {
+  id: string;
+  title: string;
+  sport?: CoachBoardSport;
+  category: CoachBoardCategory;
+  teamId: string;
+  pitchType: PitchType;
+  fieldAppearance?: PitchAppearanceConfig;
+  coachId: string;
+  coachName: string;
+  notes?: string;
+  frames: CoachBoardFrame[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AcademyDatabase {
   users: User[];
   teams: Team[];
@@ -422,6 +813,11 @@ export interface AcademyDatabase {
   ltadGoals: LtadGoal[];
   promotionReviews: PromotionReview[];
   matches?: MatchRecord[];
+  coachAttendances?: CoachAttendanceRecord[];
+  coachEducationProgress?: CoachEducationProgress[];
+  academyEvents?: AcademyEvent[];
+  coachProfiles?: CoachProfile[];
+  coachBoards?: CoachBoard[];
   parentInviteCodes?: ParentInviteCode[];
   parentLinkRequests?: ParentLinkRequest[];
   parentAuditLogs?: ParentAuditLog[];

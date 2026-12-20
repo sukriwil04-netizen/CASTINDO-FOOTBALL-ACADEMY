@@ -50,9 +50,25 @@ if (!fs.existsSync(DB_BACKUPS_DIR)) {
 export class DatabaseStore {
   private static instance: DatabaseStore;
   private db: AcademyDatabase;
+  private changeListeners: Set<(event: { type: string; version: number; lastUpdated: string }) => void> = new Set();
+  private versionNumber: number = 1;
+  private readonly disableDiskWrites: boolean;
 
-  private constructor() {
-    this.db = this.load();
+  private constructor(inMemoryDb?: AcademyDatabase) {
+    this.disableDiskWrites = Boolean(inMemoryDb);
+    if (inMemoryDb) {
+      this.db = this.validateAndSanitizeDatabase(structuredClone(inMemoryDb)) || createEmptyDatabase();
+    } else {
+      this.db = this.load();
+    }
+    const loadedVer = (this.db?.meta as any)?.versionNumber;
+    if (typeof loadedVer === 'number') {
+      this.versionNumber = loadedVer;
+    }
+  }
+
+  public static createInMemoryForTest(initialDb?: AcademyDatabase): DatabaseStore {
+    return new DatabaseStore(initialDb || createEmptyDatabase());
   }
 
   public static getInstance(): DatabaseStore {
@@ -60,6 +76,39 @@ export class DatabaseStore {
       DatabaseStore.instance = new DatabaseStore();
     }
     return DatabaseStore.instance;
+  }
+
+  public getVersion(): number {
+    return (this.db?.meta as any)?.versionNumber || this.versionNumber;
+  }
+
+  public getLastUpdated(): string {
+    return this.db?.meta?.lastUpdated || new Date().toISOString();
+  }
+
+  public subscribeChanges(fn: (event: { type: string; version: number; lastUpdated: string }) => void): () => void {
+    this.changeListeners.add(fn);
+    return () => {
+      this.changeListeners.delete(fn);
+    };
+  }
+
+  public notifyChange(type: string = 'mutation') {
+    if (this.db?.meta) {
+      (this.db.meta as any).versionNumber = this.versionNumber;
+    }
+    const event = {
+      type,
+      version: this.versionNumber,
+      lastUpdated: this.getLastUpdated(),
+    };
+    this.changeListeners.forEach((listener) => {
+      try {
+        listener(event);
+      } catch (err) {
+        // ignore listener failure
+      }
+    });
   }
 
   private validateAndSanitizeDatabase(parsed: any): AcademyDatabase | null {
@@ -215,7 +264,13 @@ export class DatabaseStore {
 
   private save(data: AcademyDatabase) {
     try {
+      this.versionNumber++;
+      (data.meta as any).versionNumber = this.versionNumber;
       data.meta.lastUpdated = new Date().toISOString();
+      if (this.disableDiskWrites) {
+        this.notifyChange('mutation');
+        return;
+      }
       const tmpFile = `${DB_FILE}.tmp`;
       const jsonStr = JSON.stringify(data, null, 2);
 
@@ -233,6 +288,9 @@ export class DatabaseStore {
 
       // Atomic rename
       fs.renameSync(tmpFile, DB_FILE);
+
+      // Instantly broadcast mutation to all connected multi-device listeners (SSE)
+      this.notifyChange('mutation');
 
       // Automatically maintain recovery snapshot of registered data
       if (
@@ -634,6 +692,10 @@ export class DatabaseStore {
   // --- Players ---
   public getPlayers(): Player[] {
     return this.db.players;
+  }
+
+  public getPlayerById(id: string): Player | undefined {
+    return this.db.players.find((p) => p.id === id);
   }
 
   public createPlayer(
@@ -2779,10 +2841,13 @@ export class DatabaseStore {
   // --- Scoped Access Filtering for Database and Players ---
 
   public getScopedPlayers(user: User): Player[] {
-    if (user.role === 'admin' || user.role === 'head_coach' || user.role === 'assistant_coach') {
+    if (
+      user.status === 'approved' &&
+      (user.role === 'admin' || user.role === 'head_coach' || user.role === 'assistant_coach')
+    ) {
       return (this.db.players || []).filter(Boolean);
     }
-    if (user.role === 'parent') {
+    if (user.role === 'parent' && user.status === 'approved') {
       const linked = user.linkedPlayerIds || [];
       return (this.db.players || []).filter((p) => p && linked.includes(p.id));
     }
@@ -2790,16 +2855,44 @@ export class DatabaseStore {
   }
 
   public getScopedDatabase(user: User): AcademyDatabase {
-    // Staff roles: full database with passwords sanitized
-    if (user.role === 'admin' || user.role === 'head_coach' || user.role === 'assistant_coach') {
+    // Admin role: full database with user passwords stripped
+    if (user.role === 'admin' && user.status === 'approved') {
       return {
         ...this.db,
         users: (this.db.users || []).filter(Boolean).map((u) => this.sanitizeUser(u)),
       };
     }
 
-    // Parent role: strictly scoped to own child and own account
-    const linked = user.linkedPlayerIds || [];
+    // Coach roles (head_coach / assistant_coach): training, players, evaluations & matches only.
+    // Restrict admin-only PII collections (full user directory, registrations, parent governance/audit logs).
+    if (
+      user.status === 'approved' &&
+      (user.role === 'head_coach' || user.role === 'assistant_coach')
+    ) {
+      return {
+        users: [this.sanitizeUser(user)],
+        teams: this.db.teams || [],
+        players: (this.db.players || []).filter(Boolean),
+        playerRegistrations: [],
+        trainingSessions: this.db.trainingSessions || [],
+        attendanceRecords: this.db.attendanceRecords || [],
+        trainingLoadRecords: this.db.trainingLoadRecords || [],
+        evaluations: this.db.evaluations || [],
+        motorTests: this.db.motorTests || [],
+        motorTestResults: this.db.motorTestResults || [],
+        ltadGoals: this.db.ltadGoals || [],
+        promotionReviews: this.db.promotionReviews || [],
+        parentInviteCodes: [],
+        parentLinkRequests: [],
+        parentAuditLogs: [],
+        childIdentityChangeRequests: [],
+        matches: this.db.matches || [],
+        meta: this.db.meta,
+      };
+    }
+
+    // Parent / pending user: strictly scoped to own verified account & approved linked children
+    const linked = user.status === 'approved' ? user.linkedPlayerIds || [] : [];
 
     return {
       users: [this.sanitizeUser(user)],
@@ -2808,14 +2901,16 @@ export class DatabaseStore {
       playerRegistrations: (this.db.playerRegistrations || []).filter(
         (r) =>
           r &&
-          ((user.phone && r.guardianContact === user.phone) ||
-            r.guardianName === user.name ||
-            r.parentId === user.id ||
-            linked.includes(r.approvedPlayerId || ''))
+          (r.parentId === user.id ||
+            (Boolean(r.approvedPlayerId) && linked.includes(r.approvedPlayerId || '')))
       ),
       trainingSessions: this.db.trainingSessions || [],
-      attendanceRecords: (this.db.attendanceRecords || []).filter((a) => a && linked.includes(a.playerId)),
-      trainingLoadRecords: (this.db.trainingLoadRecords || []).filter((t) => t && linked.includes(t.playerId)),
+      attendanceRecords: (this.db.attendanceRecords || []).filter(
+        (a) => a && linked.includes(a.playerId)
+      ),
+      trainingLoadRecords: (this.db.trainingLoadRecords || []).filter(
+        (t) => t && linked.includes(t.playerId)
+      ),
       evaluations: (this.db.evaluations || []).filter(
         (e) => e && linked.includes(e.playerId) && e.publishedToParents !== false
       ),
@@ -2827,9 +2922,7 @@ export class DatabaseStore {
         (g) => g && linked.includes(g.playerId) && g.publishedToParents !== false
       ),
       promotionReviews: [], // Never expose coach promotion evaluations to parents
-      parentInviteCodes: (this.db.parentInviteCodes || []).filter((i) =>
-        i && linked.includes(i.playerId)
-      ),
+      parentInviteCodes: [],
       parentLinkRequests: (this.db.parentLinkRequests || []).filter(
         (r) => r && r.parentId === user.id
       ),

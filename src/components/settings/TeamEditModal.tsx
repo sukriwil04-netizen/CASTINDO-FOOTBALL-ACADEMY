@@ -96,21 +96,21 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-8">
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Users className="w-5 h-5 text-emerald-400" />
+            <Users className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? `Edit Tim: ${teamToEdit?.name}` : 'Tambah Kelompok Tim Baru'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Konfigurasi kelompok tim, umur, dan format permainan
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-emerald-300 hover:text-white rounded-lg hover:bg-emerald-800 transition-colors"
+            className="p-1.5 text-[#BFDBFE] hover:text-white rounded-lg hover:bg-[#0F2744] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -131,7 +131,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Castindo Tim B (U-8/U-9)"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 required
               />
             </div>
@@ -143,7 +143,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="Contoh: TIM_B"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden uppercase"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden uppercase"
                 required
               />
             </div>
@@ -155,7 +155,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 value={ageGroup}
                 onChange={(e) => setAgeGroup(e.target.value)}
                 placeholder="Contoh: Kelahiran 2016–2017"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -166,7 +166,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 value={format}
                 onChange={(e) => setFormat(e.target.value)}
                 placeholder="Contoh: 7v7"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -178,7 +178,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 max="7"
                 value={weeklySessionsCount}
                 onChange={(e) => setWeeklySessionsCount(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -189,7 +189,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Deskripsikan fokus pembinaan tim ini..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -200,7 +200,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
               id="teamActive"
               checked={active}
               onChange={(e) => setActive(e.target.checked)}
-              className="rounded text-emerald-700 focus:ring-emerald-600"
+              className="rounded text-[#1D4E89] focus:ring-[#1D4E89]"
             />
             <label htmlFor="teamActive" className="text-gray-700 font-medium cursor-pointer">
               Tim aktif dalam kompetisi dan jadwal latihan reguler
@@ -218,7 +218,7 @@ export const TeamEditModal: React.FC<TeamEditModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-5 py-2 bg-[#1D4E89] hover:bg-[#0F2744] text-white rounded-lg font-bold shadow-xs disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Tim'}</span>

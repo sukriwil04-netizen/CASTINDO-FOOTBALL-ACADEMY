@@ -22,7 +22,7 @@ import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 
 export const PromotionReviewView: React.FC = () => {
   const { promotionReviews, players, activePlayers, deletePromotionReview } = useData();
-  const { canFinalizePromotion } = useAuth();
+  const { canFinalizePromotion, isAdmin } = useAuth();
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('all');
   const [recommendationFilter, setRecommendationFilter] = useState<string>('all');
@@ -54,13 +54,13 @@ export const PromotionReviewView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Safeguard & Policy Banner (Section 13) */}
-      <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start space-x-3 text-xs text-emerald-950">
-        <Shield className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+      <div className="p-4 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl flex items-start space-x-3 text-xs text-[#0F2744]">
+        <Shield className="w-5 h-5 text-[#1D4E89] shrink-0 mt-0.5" />
         <div className="space-y-1">
           <div className="font-bold">
             Protokol Evaluasi Kesiapan Promosi ke Tim A (Castindo Football Academy)
           </div>
-          <p className="text-emerald-900/90 leading-relaxed text-[11px]">
+          <p className="text-[#0F2744]/90 leading-relaxed text-[11px]">
             Promosi adalah langkah transisi perkembangan, bukan hadiah atau pemeringkatan kaku. Keputusan didasarkan pada musyawarah staf pelatih
             dengan bukti komprehensif: teknik dalam tekanan, pemahaman taktis 7v7 Tim A, kematangan motorik, dan sikap belajar anak.
           </p>
@@ -106,7 +106,7 @@ export const PromotionReviewView: React.FC = () => {
               setReviewToEdit(null);
               setIsFormOpen(true);
             }}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition-colors"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>+ Catat Evaluasi Promosi</span>
@@ -122,12 +122,12 @@ export const PromotionReviewView: React.FC = () => {
             return (
               <div
                 key={review.id}
-                className="bg-white rounded-xl border border-gray-200 p-5 shadow-2xs hover:border-emerald-300 transition-all space-y-4 text-xs"
+                className="bg-white rounded-xl border border-gray-200 p-5 shadow-2xs hover:border-[#C7D8EC] transition-all space-y-4 text-xs"
               >
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
                   <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-800 text-white font-bold flex items-center justify-center text-sm shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-[#0F2744] text-white font-bold flex items-center justify-center text-sm shadow-xs">
                       {(player?.nickname || player?.fullName || 'P').charAt(0).toUpperCase()}
                     </div>
                     <div>
@@ -148,23 +148,27 @@ export const PromotionReviewView: React.FC = () => {
                     >
                       {review.recommendation}
                     </span>
-                    <button
-                      onClick={() => {
-                        setReviewToEdit(review);
-                        setIsFormOpen(true);
-                      }}
-                      className="p-1.5 text-blue-700 hover:bg-blue-50 rounded"
-                      title="Edit"
-                    >
-                      <Edit className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(review.id)}
-                      className="p-1.5 text-rose-700 hover:bg-rose-50 rounded"
-                      title="Hapus"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canFinalizePromotion && (
+                      <button
+                        onClick={() => {
+                          setReviewToEdit(review);
+                          setIsFormOpen(true);
+                        }}
+                        className="p-1.5 text-blue-700 hover:bg-blue-50 rounded"
+                        title="Edit"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        onClick={() => handleDelete(review.id)}
+                        className="p-1.5 text-rose-700 hover:bg-rose-50 rounded"
+                        title="Hapus"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -185,7 +189,7 @@ export const PromotionReviewView: React.FC = () => {
                     ].map((item) => (
                       <div key={item.label} className="p-2 bg-gray-50 rounded-lg border border-gray-100">
                         <span className="text-[10px] text-gray-500 block truncate">{item.label}</span>
-                        <span className="text-sm font-black text-emerald-800 block mt-0.5">
+                        <span className="text-sm font-black text-[#0F2744] block mt-0.5">
                           {item.val}/4
                         </span>
                       </div>
@@ -202,7 +206,7 @@ export const PromotionReviewView: React.FC = () => {
                     <p className="text-gray-600 leading-relaxed">{review.observedEvidence}</p>
                     <div className="pt-2 text-[11px] space-y-0.5">
                       <div>
-                        <strong className="text-emerald-800">Kekuatan:</strong> {review.playerStrengths}
+                        <strong className="text-[#0F2744]">Kekuatan:</strong> {review.playerStrengths}
                       </div>
                       <div>
                         <strong className="text-amber-800">Kebutuhan Lanjutan:</strong> {review.developmentNeeds}
@@ -210,17 +214,17 @@ export const PromotionReviewView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200 flex flex-col justify-between space-y-2">
+                  <div className="p-3 bg-[#EEF4FB]/70 rounded-xl border border-[#C7D8EC] flex flex-col justify-between space-y-2">
                     <div>
-                      <strong className="text-emerald-950 block text-[11px] uppercase tracking-wider mb-1">
+                      <strong className="text-[#0F2744] block text-[11px] uppercase tracking-wider mb-1">
                         Rencana Tindak Lanjut:
                       </strong>
-                      <p className="text-emerald-900 leading-relaxed font-medium">
+                      <p className="text-[#0F2744] leading-relaxed font-medium">
                         {review.followUpPlan}
                       </p>
                     </div>
 
-                    <div className="pt-2 border-t border-emerald-200/60 text-[11px] text-emerald-800 flex items-center justify-between">
+                    <div className="pt-2 border-t border-[#C7D8EC]/60 text-[11px] text-[#0F2744] flex items-center justify-between">
                       <span>Staf: {review.coachesInvolved.join(', ')}</span>
                       {review.nextReviewDate && (
                         <span>Review Lanjutan: {formatIndonesianDate(review.nextReviewDate)}</span>
@@ -250,7 +254,7 @@ export const PromotionReviewView: React.FC = () => {
                 setReviewToEdit(null);
                 setIsFormOpen(true);
               }}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-bold hover:bg-emerald-800 shadow-xs"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg text-xs font-bold hover:bg-[#0F2744] shadow-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>+ Buat Evaluasi Promosi Pertama</span>

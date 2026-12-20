@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileText,
   Printer,
@@ -24,6 +24,7 @@ import {
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { exportReportToPdf } from '../utils/pdfExport.ts';
+import { downloadCsvFile } from '../utils/csvUtils.ts';
 import {
   TrainingLoadRpeDualLineChart,
   TrainingLoadViewMode,
@@ -58,6 +59,12 @@ export const ReportsView: React.FC = () => {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(() => {
     return activePlayers[0]?.id || '';
   });
+
+  useEffect(() => {
+    if (activePlayers.length > 0 && (!selectedPlayerId || !players.some((p) => p.id === selectedPlayerId))) {
+      setSelectedPlayerId(activePlayers[0].id);
+    }
+  }, [activePlayers, players, selectedPlayerId]);
 
   const [competencyViewMode, setCompetencyViewMode] = useState<'line' | 'radar'>('line');
   const [loadChartMode, setLoadChartMode] = useState<'all' | 'ai_calculator' | 'tss_pmc' | 'foster_srpe'>('all');
@@ -280,20 +287,8 @@ export const ReportsView: React.FC = () => {
       ...playerLtad.map((g) => [g.domain, g.target, g.status, g.baseline]),
     ];
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `rapor_${selectedPlayer.nickname.toLowerCase()}_${selectedPlayer.id}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const cleanNick = (selectedPlayer.nickname || selectedPlayer.id).toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    downloadCsvFile(`rapor_${cleanNick}_${selectedPlayer.id}.csv`, rows);
   };
 
   return (
@@ -331,7 +326,7 @@ export const ReportsView: React.FC = () => {
           <button
             onClick={handleExportPdf}
             disabled={!selectedPlayer || isExportingPdf}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors disabled:opacity-50 shadow-2xs"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-bold text-[#0F2744] bg-[#EEF4FB] hover:bg-[#EEF4FB] border border-[#C7D8EC] rounded-lg transition-colors disabled:opacity-50 shadow-2xs"
             title="Download file PDF resmi ke perangkat"
           >
             {isExportingPdf ? (
@@ -341,7 +336,7 @@ export const ReportsView: React.FC = () => {
               </>
             ) : (
               <>
-                <FileDown className="w-3.5 h-3.5 text-emerald-700" />
+                <FileDown className="w-3.5 h-3.5 text-[#1D4E89]" />
                 <span>Unduh File PDF (.pdf)</span>
               </>
             )}
@@ -350,7 +345,7 @@ export const ReportsView: React.FC = () => {
           <button
             onClick={handlePrint}
             disabled={!selectedPlayer}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition-colors disabled:opacity-50"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg shadow-xs transition-colors disabled:opacity-50"
             title="Buka dialog cetak browser / Simpan sebagai PDF"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -366,21 +361,19 @@ export const ReportsView: React.FC = () => {
           className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-10 space-y-8 max-w-4xl mx-auto print:p-0 print:border-none print:shadow-none"
         >
           {/* Header Kop Resmi */}
-          <div className="flex items-start justify-between border-b-2 border-emerald-900 pb-4">
+          <div className="flex items-start justify-between border-b-2 border-[#0F2744] pb-4">
             <div className="flex items-center space-x-4">
-              <div className="w-18 h-18 rounded-xl bg-white p-1 shadow-sm border border-emerald-800/30 flex items-center justify-center shrink-0">
-                <img
-                  src="/logo.png"
-                  alt="Logo Castindo Football Academy"
-                  crossOrigin="anonymous"
-                  className="w-full h-full object-contain"
-                />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Logo Castindo Football Academy"
+                crossOrigin="anonymous"
+                className="w-16 h-18 object-contain shrink-0"
+              />
               <div>
-                <h2 className="text-xl font-black text-emerald-950 tracking-wider uppercase leading-tight">
+                <h2 className="text-xl font-black text-[#0F2744] tracking-wider uppercase leading-tight">
                   CASTINDO FOOTBALL ACADEMY
                 </h2>
-                <div className="text-xs text-emerald-800 font-bold tracking-wide">
+                <div className="text-xs text-[#0F2744] font-bold tracking-wide">
                   Laporan Evaluasi & Pemantauan Perkembangan Pemain Usia Dini (Visual Report)
                 </div>
                 <div className="text-[11px] text-gray-500">
@@ -394,7 +387,7 @@ export const ReportsView: React.FC = () => {
               <span className="text-gray-500 font-medium">
                 {formatIndonesianDate(new Date().toISOString(), 'full')}
               </span>
-              <span className="inline-block mt-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold text-[10px] rounded-md">
+              <span className="inline-block mt-1 px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] font-bold text-[10px] rounded-md">
                 Rapor Resmi CFA
               </span>
             </div>
@@ -402,7 +395,7 @@ export const ReportsView: React.FC = () => {
 
           {/* Player Identity Summary with Photo */}
           <div className="bg-gray-50/90 p-4 sm:p-5 rounded-2xl border border-gray-200 flex flex-col sm:flex-row items-center sm:items-start gap-5">
-            <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-xs shrink-0 bg-white">
+            <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-[#2B6CB0] shadow-xs shrink-0 bg-white">
               {selectedPlayer.photoUrl ? (
                 <img
                   src={selectedPlayer.photoUrl}
@@ -410,7 +403,7 @@ export const ReportsView: React.FC = () => {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center bg-emerald-900 text-white font-black text-2xl">
+                <div className="w-full h-full flex flex-col items-center justify-center bg-[#15365E] text-white font-black text-2xl">
                   {(selectedPlayer.nickname || selectedPlayer.fullName || 'P').charAt(0).toUpperCase()}
                 </div>
               )}
@@ -419,7 +412,7 @@ export const ReportsView: React.FC = () => {
             <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase block">Player ID</span>
-                <span className="font-mono font-bold text-emerald-900">{selectedPlayer.id}</span>
+                <span className="font-mono font-bold text-[#0F2744]">{selectedPlayer.id}</span>
               </div>
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase block">Nama Lengkap</span>
@@ -437,7 +430,7 @@ export const ReportsView: React.FC = () => {
               </div>
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase block">Kelompok Tim</span>
-                <span className="font-bold text-emerald-800">{playerTeam?.name} ({playerTeam?.ageGroup})</span>
+                <span className="font-bold text-[#0F2744]">{playerTeam?.name} ({playerTeam?.ageGroup})</span>
               </div>
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase block">Posisi Utama (7v7)</span>
@@ -449,7 +442,7 @@ export const ReportsView: React.FC = () => {
               </div>
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase block">Status Pembinaan</span>
-                <span className="font-bold text-emerald-700 uppercase">Aktif Terdaftar</span>
+                <span className="font-bold text-[#1D4E89] uppercase">Aktif Terdaftar</span>
               </div>
             </div>
           </div>
@@ -460,8 +453,8 @@ export const ReportsView: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-200 pb-2 gap-2">
               <div>
-                <h3 className="font-black text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
-                  <Target className="w-4 h-4 text-emerald-700" />
+                <h3 className="font-black text-xs uppercase tracking-wider text-[#0F2744] flex items-center gap-1.5">
+                  <Target className="w-4 h-4 text-[#1D4E89]" />
                   1. Profil Kompetensi Teknik & Taktik (Skala 1–4)
                 </h3>
                 <span className="text-[10px] text-gray-500 font-semibold">
@@ -476,11 +469,11 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setCompetencyViewMode('line')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     competencyViewMode === 'line'
-                      ? 'bg-white text-emerald-950 shadow-2xs font-extrabold'
+                      ? 'bg-white text-[#0F2744] shadow-2xs font-extrabold'
                       : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
+                  <TrendingUp className="w-3.5 h-3.5 text-[#1D4E89]" />
                   <span>Grafik Garis (Line Chart)</span>
                 </button>
                 <button
@@ -488,11 +481,11 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setCompetencyViewMode('radar')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     competencyViewMode === 'radar'
-                      ? 'bg-white text-emerald-950 shadow-2xs font-extrabold'
+                      ? 'bg-white text-[#0F2744] shadow-2xs font-extrabold'
                       : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  <Target className="w-3.5 h-3.5 text-emerald-700" />
+                  <Target className="w-3.5 h-3.5 text-[#1D4E89]" />
                   <span>Radar Spider Web</span>
                 </button>
               </div>
@@ -509,19 +502,19 @@ export const ReportsView: React.FC = () => {
                 </div>
                 {/* Dimension Scores & Category Summary */}
                 <div className="md:col-span-5 space-y-4">
-                  <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-3">
+                  <div className="p-4 bg-[#EEF4FB] rounded-2xl border border-[#C7D8EC] space-y-3">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="font-extrabold text-emerald-950">Indeks Kemahiran Teknikal:</span>
-                      <span className="font-black text-emerald-800 text-sm">{technicalAverage} / 4.0</span>
+                      <span className="font-extrabold text-[#0F2744]">Indeks Kemahiran Teknikal:</span>
+                      <span className="font-black text-[#0F2744] text-sm">{technicalAverage} / 4.0</span>
                     </div>
                     {/* Line Scale Indicator */}
                     <div className="relative pt-1 pb-1">
-                      <div className="h-1 bg-emerald-200 rounded-full w-full" />
+                      <div className="h-1 bg-[#DCE4EE] rounded-full w-full" />
                       <div
-                        className="h-1 bg-emerald-700 rounded-full absolute top-1 left-0 transition-all"
+                        className="h-1 bg-[#1D4E89] rounded-full absolute top-1 left-0 transition-all"
                         style={{ width: `${(technicalAverage / 4) * 100}%` }}
                       />
-                      <div className="flex justify-between text-[9px] font-bold text-emerald-800 pt-1.5">
+                      <div className="flex justify-between text-[9px] font-bold text-[#0F2744] pt-1.5">
                         <span>1. Bimbingan</span>
                         <span>2. Cukup</span>
                         <span>3. Baik</span>
@@ -530,17 +523,17 @@ export const ReportsView: React.FC = () => {
                     </div>
 
                     <div className="flex justify-between items-center text-xs pt-1">
-                      <span className="font-extrabold text-emerald-950">Pemahaman Taktik 7v7:</span>
-                      <span className="font-black text-emerald-800 text-sm">{tacticalAverage} / 4.0</span>
+                      <span className="font-extrabold text-[#0F2744]">Pemahaman Taktik 7v7:</span>
+                      <span className="font-black text-[#0F2744] text-sm">{tacticalAverage} / 4.0</span>
                     </div>
                     {/* Line Scale Indicator */}
                     <div className="relative pt-1 pb-1">
-                      <div className="h-1 bg-emerald-200 rounded-full w-full" />
+                      <div className="h-1 bg-[#DCE4EE] rounded-full w-full" />
                       <div
-                        className="h-1 bg-emerald-700 rounded-full absolute top-1 left-0 transition-all"
+                        className="h-1 bg-[#1D4E89] rounded-full absolute top-1 left-0 transition-all"
                         style={{ width: `${(tacticalAverage / 4) * 100}%` }}
                       />
-                      <div className="flex justify-between text-[9px] font-bold text-emerald-800 pt-1.5">
+                      <div className="flex justify-between text-[9px] font-bold text-[#0F2744] pt-1.5">
                         <span>1. Posisi</span>
                         <span>2. Ruang</span>
                         <span>3. Transisi</span>
@@ -556,7 +549,7 @@ export const ReportsView: React.FC = () => {
                         <span className="text-[10px] text-gray-500">{latestEval.context}</span>
                       </div>
                       <p className="text-[11px] text-gray-600 leading-snug">
-                        <strong className="text-emerald-800">Kekuatan:</strong> {latestEval.strengths}
+                        <strong className="text-[#0F2744]">Kekuatan:</strong> {latestEval.strengths}
                       </p>
                       <p className="text-[11px] text-gray-600 leading-snug">
                         <strong className="text-amber-800">Fokus Lanjutan:</strong> {latestEval.improvementFocus}
@@ -622,8 +615,8 @@ export const ReportsView: React.FC = () => {
                   {/* Data Polygon Fill & Stroke */}
                   <polygon
                     points={radarPolygonString}
-                    fill="rgba(16, 185, 129, 0.28)"
-                    stroke="#047857"
+                    fill="rgba(29, 78, 137, 0.24)"
+                    stroke="#1D4E89"
                     strokeWidth="2.5"
                     strokeLinejoin="round"
                   />
@@ -635,7 +628,7 @@ export const ReportsView: React.FC = () => {
                         cx={p.x}
                         cy={p.y}
                         r="4"
-                        fill="#065f46"
+                        fill="#0F2744"
                         stroke="#ffffff"
                         strokeWidth="1.5"
                       />
@@ -657,7 +650,7 @@ export const ReportsView: React.FC = () => {
 
                 <div className="flex items-center gap-3 text-[10px] text-gray-500 mt-2 font-medium">
                   <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Area Profil Pemain
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1D4E89]"></span> Area Profil Pemain
                   </span>
                   <span>Skala: 1 (Bimbingan Penuh) s/d 4 (Mandiri & Konsisten)</span>
                 </div>
@@ -665,19 +658,19 @@ export const ReportsView: React.FC = () => {
 
               {/* Dimension Scores & Category Summary */}
               <div className="md:col-span-5 space-y-4">
-                <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-3">
+                <div className="p-4 bg-[#EEF4FB] rounded-2xl border border-[#C7D8EC] space-y-3">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="font-extrabold text-emerald-950">Indeks Kemahiran Teknikal:</span>
-                    <span className="font-black text-emerald-800 text-sm">{technicalAverage} / 4.0</span>
+                    <span className="font-extrabold text-[#0F2744]">Indeks Kemahiran Teknikal:</span>
+                    <span className="font-black text-[#0F2744] text-sm">{technicalAverage} / 4.0</span>
                   </div>
                   {/* Line Scale Indicator */}
                   <div className="relative pt-1 pb-1">
-                    <div className="h-1 bg-emerald-200 rounded-full w-full" />
+                    <div className="h-1 bg-[#DCE4EE] rounded-full w-full" />
                     <div
-                      className="h-1 bg-emerald-700 rounded-full absolute top-1 left-0 transition-all"
+                      className="h-1 bg-[#1D4E89] rounded-full absolute top-1 left-0 transition-all"
                       style={{ width: `${(technicalAverage / 4) * 100}%` }}
                     />
-                    <div className="flex justify-between text-[9px] font-bold text-emerald-800 pt-1.5">
+                    <div className="flex justify-between text-[9px] font-bold text-[#0F2744] pt-1.5">
                       <span>1. Bimbingan</span>
                       <span>2. Cukup</span>
                       <span>3. Baik</span>
@@ -686,17 +679,17 @@ export const ReportsView: React.FC = () => {
                   </div>
 
                   <div className="flex justify-between items-center text-xs pt-1">
-                    <span className="font-extrabold text-emerald-950">Pemahaman Taktik 7v7:</span>
-                    <span className="font-black text-emerald-800 text-sm">{tacticalAverage} / 4.0</span>
+                    <span className="font-extrabold text-[#0F2744]">Pemahaman Taktik 7v7:</span>
+                    <span className="font-black text-[#0F2744] text-sm">{tacticalAverage} / 4.0</span>
                   </div>
                   {/* Line Scale Indicator */}
                   <div className="relative pt-1 pb-1">
-                    <div className="h-1 bg-emerald-200 rounded-full w-full" />
+                    <div className="h-1 bg-[#DCE4EE] rounded-full w-full" />
                     <div
-                      className="h-1 bg-emerald-700 rounded-full absolute top-1 left-0 transition-all"
+                      className="h-1 bg-[#1D4E89] rounded-full absolute top-1 left-0 transition-all"
                       style={{ width: `${(tacticalAverage / 4) * 100}%` }}
                     />
-                    <div className="flex justify-between text-[9px] font-bold text-emerald-800 pt-1.5">
+                    <div className="flex justify-between text-[9px] font-bold text-[#0F2744] pt-1.5">
                       <span>1. Posisi</span>
                       <span>2. Ruang</span>
                       <span>3. Transisi</span>
@@ -712,7 +705,7 @@ export const ReportsView: React.FC = () => {
                       <span className="text-[10px] text-gray-500">{latestEval.context}</span>
                     </div>
                     <p className="text-[11px] text-gray-600 leading-snug">
-                      <strong className="text-emerald-800">Kekuatan:</strong> {latestEval.strengths}
+                      <strong className="text-[#0F2744]">Kekuatan:</strong> {latestEval.strengths}
                     </p>
                     <p className="text-[11px] text-gray-600 leading-snug">
                       <strong className="text-amber-800">Fokus Lanjutan:</strong> {latestEval.improvementFocus}
@@ -732,8 +725,8 @@ export const ReportsView: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-200 pb-2 gap-2">
               <div>
-                <h3 className="font-black text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
-                  <Activity className="w-4 h-4 text-emerald-700" />
+                <h3 className="font-black text-xs uppercase tracking-wider text-[#0F2744] flex items-center gap-1.5">
+                  <Activity className="w-4 h-4 text-[#1D4E89]" />
                   2. Sistem Training Load Monitoring & AI Sports Scientist
                 </h3>
                 <span className="text-[10px] text-gray-500 font-semibold">
@@ -748,7 +741,7 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setLoadChartMode('all')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     loadChartMode === 'all'
-                      ? 'bg-emerald-800 text-white shadow-2xs font-extrabold'
+                      ? 'bg-[#0F2744] text-white shadow-2xs font-extrabold'
                       : 'text-gray-600 hover:text-gray-900'
                   }`}
                   title="Tampilkan seluruh grafik lengkap untuk dicetak atau disimpan sebagai PDF"
@@ -761,11 +754,11 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setLoadChartMode('ai_calculator')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     loadChartMode === 'ai_calculator'
-                      ? 'bg-white text-emerald-950 shadow-2xs font-extrabold'
+                      ? 'bg-white text-[#0F2744] shadow-2xs font-extrabold'
                       : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  <Sparkles className="w-3 h-3 text-emerald-600" />
+                  <Sparkles className="w-3 h-3 text-[#1D4E89]" />
                   <span>Kalkulator AI & Grafik Garis</span>
                 </button>
                 <button
@@ -773,11 +766,11 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setLoadChartMode('tss_pmc')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     loadChartMode === 'tss_pmc'
-                      ? 'bg-white text-emerald-950 shadow-2xs font-extrabold'
+                      ? 'bg-white text-[#0F2744] shadow-2xs font-extrabold'
                       : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  <TrendingUp className="w-3 h-3 text-emerald-600" />
+                  <TrendingUp className="w-3 h-3 text-[#1D4E89]" />
                   <span>Kurva Garis PMC (CTL, ATL, TSB)</span>
                 </button>
                 <button
@@ -785,11 +778,11 @@ export const ReportsView: React.FC = () => {
                   onClick={() => setLoadChartMode('foster_srpe')}
                   className={`px-3 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center gap-1.5 ${
                     loadChartMode === 'foster_srpe'
-                      ? 'bg-white text-emerald-950 shadow-2xs font-extrabold'
+                      ? 'bg-white text-[#0F2744] shadow-2xs font-extrabold'
                       : 'text-gray-500 hover:text-gray-900'
                   }`}
                 >
-                  <BarChart3 className="w-3 h-3 text-emerald-600" />
+                  <BarChart3 className="w-3 h-3 text-[#1D4E89]" />
                   <span>Grafik Garis Foster sRPE</span>
                 </button>
               </div>
@@ -799,7 +792,7 @@ export const ReportsView: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center break-inside-avoid print-avoid-break">
               <div className="p-3 bg-white border border-gray-200 rounded-xl shadow-2xs">
                 <span className="text-[10px] text-gray-500 font-semibold block uppercase">Kehadiran Latihan</span>
-                <span className="text-xl font-black text-emerald-900">{attStats?.percentage}%</span>
+                <span className="text-xl font-black text-[#0F2744]">{attStats?.percentage}%</span>
                 <span className="text-[10px] text-gray-400 block mt-0.5">
                   {attStats?.attended} Hadir / {attStats?.totalSessions} Sesi
                 </span>
@@ -817,7 +810,7 @@ export const ReportsView: React.FC = () => {
               <div className="p-3 bg-white border border-gray-200 rounded-xl shadow-2xs">
                 <span className="text-[10px] text-gray-500 font-semibold block uppercase">Rata-Rata Beban/Sesi</span>
                 <span className="text-xl font-black text-amber-900">{loadStats?.averageLoad || 0} AU</span>
-                <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">Zona Optimal</span>
+                <span className="text-[10px] text-[#1D4E89] font-semibold block mt-0.5">Zona Optimal</span>
               </div>
             </div>
 
@@ -826,9 +819,9 @@ export const ReportsView: React.FC = () => {
               <div className="space-y-6">
                 {/* 1. Kalkulator AI Sports Scientist */}
                 <div className="space-y-2 break-inside-avoid print-avoid-break">
-                  <div className="flex items-center gap-2 border-b border-emerald-200 pb-1.5">
-                    <Sparkles className="w-4 h-4 text-emerald-700" />
-                    <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 border-b border-[#C7D8EC] pb-1.5">
+                    <Sparkles className="w-4 h-4 text-[#1D4E89]" />
+                    <h4 className="text-xs font-black text-[#0F2744] uppercase tracking-wider">
                       2.A. Kalkulator AI Sports Scientist & Grafik Garis Tren Mingguan
                     </h4>
                   </div>
@@ -843,9 +836,9 @@ export const ReportsView: React.FC = () => {
 
                 {/* 2. Kurva Garis PMC */}
                 <div className="space-y-2 break-inside-avoid print-avoid-break">
-                  <div className="flex items-center gap-2 border-b border-emerald-200 pb-1.5">
-                    <TrendingUp className="w-4 h-4 text-emerald-700" />
-                    <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 border-b border-[#C7D8EC] pb-1.5">
+                    <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
+                    <h4 className="text-xs font-black text-[#0F2744] uppercase tracking-wider">
                       2.B. Kurva Garis Performa PMC (CTL Fitness, ATL Fatigue, & TSB Form)
                     </h4>
                   </div>
@@ -855,10 +848,10 @@ export const ReportsView: React.FC = () => {
                 {/* 3. Grafik Garis Foster sRPE */}
                 {loadStats && loadStats.recentLoads.length > 0 ? (
                   <div className="space-y-3 break-inside-avoid print-avoid-break">
-                    <div className="flex items-center justify-between border-b border-emerald-200 pb-1.5 flex-wrap gap-2">
+                    <div className="flex items-center justify-between border-b border-[#C7D8EC] pb-1.5 flex-wrap gap-2">
                       <div className="flex items-center gap-2">
-                        <BarChart3 className="w-4 h-4 text-emerald-700" />
-                        <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                        <BarChart3 className="w-4 h-4 text-[#1D4E89]" />
+                        <h4 className="text-xs font-black text-[#0F2744] uppercase tracking-wider">
                           2.C. Grafik Garis Perkembangan Beban Latihan (Metode Foster sRPE)
                         </h4>
                       </div>
@@ -870,7 +863,7 @@ export const ReportsView: React.FC = () => {
                           type="button"
                           onClick={() => setFosterViewMode('both')}
                           className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                            fosterViewMode === 'both' ? 'bg-white text-emerald-900 shadow-2xs' : 'hover:text-gray-900'
+                            fosterViewMode === 'both' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                           }`}
                         >
                           Kedua Grafik (Beban & RPE)
@@ -879,7 +872,7 @@ export const ReportsView: React.FC = () => {
                           type="button"
                           onClick={() => setFosterViewMode('load-only')}
                           className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                            fosterViewMode === 'load-only' ? 'bg-white text-emerald-900 shadow-2xs' : 'hover:text-gray-900'
+                            fosterViewMode === 'load-only' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                           }`}
                         >
                           Hanya Load (AU)
@@ -888,7 +881,7 @@ export const ReportsView: React.FC = () => {
                           type="button"
                           onClick={() => setFosterViewMode('rpe-only')}
                           className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                            fosterViewMode === 'rpe-only' ? 'bg-white text-indigo-900 shadow-2xs' : 'hover:text-gray-900'
+                            fosterViewMode === 'rpe-only' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                           }`}
                         >
                           Hanya RPE (1–10)
@@ -922,7 +915,7 @@ export const ReportsView: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span
                                 className={`w-2.5 h-2.5 rounded-full ${
-                                  isHigh ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-600'
+                                  isHigh ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-[#1D4E89]'
                                 }`}
                               />
                               <span className="font-bold text-gray-800">
@@ -934,7 +927,7 @@ export const ReportsView: React.FC = () => {
                               <span className="px-2 py-0.5 bg-gray-100 rounded-md font-bold text-gray-800">
                                 RPE {item.rpe || '-'}/10 • {rpeInfo?.label || 'Sesi Tercatat'}
                               </span>
-                              <span className="font-black text-emerald-900 font-mono text-xs">
+                              <span className="font-black text-[#0F2744] font-mono text-xs">
                                 {item.load} AU
                               </span>
                               <span
@@ -943,7 +936,7 @@ export const ReportsView: React.FC = () => {
                                     ? 'bg-rose-100 text-rose-800'
                                     : isLow
                                     ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-[#EEF4FB] text-[#0F2744]'
                                 }`}
                               >
                                 {isHigh ? 'Beban Tinggi' : isLow ? 'Pemulihan' : 'Optimal'}
@@ -979,7 +972,7 @@ export const ReportsView: React.FC = () => {
                         type="button"
                         onClick={() => setFosterViewMode('both')}
                         className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                          fosterViewMode === 'both' ? 'bg-white text-emerald-900 shadow-2xs' : 'hover:text-gray-900'
+                          fosterViewMode === 'both' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                         }`}
                       >
                         Kedua Grafik (Beban & RPE)
@@ -988,7 +981,7 @@ export const ReportsView: React.FC = () => {
                         type="button"
                         onClick={() => setFosterViewMode('load-only')}
                         className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                          fosterViewMode === 'load-only' ? 'bg-white text-emerald-900 shadow-2xs' : 'hover:text-gray-900'
+                          fosterViewMode === 'load-only' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                         }`}
                       >
                         Hanya Load (AU)
@@ -997,7 +990,7 @@ export const ReportsView: React.FC = () => {
                         type="button"
                         onClick={() => setFosterViewMode('rpe-only')}
                         className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                          fosterViewMode === 'rpe-only' ? 'bg-white text-indigo-900 shadow-2xs' : 'hover:text-gray-900'
+                          fosterViewMode === 'rpe-only' ? 'bg-white text-[#0F2744] shadow-2xs' : 'hover:text-gray-900'
                         }`}
                       >
                         Hanya RPE (1–10)
@@ -1031,7 +1024,7 @@ export const ReportsView: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <span
                               className={`w-2.5 h-2.5 rounded-full ${
-                                isHigh ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-600'
+                                isHigh ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-[#1D4E89]'
                               }`}
                             />
                             <span className="font-bold text-gray-800">
@@ -1043,7 +1036,7 @@ export const ReportsView: React.FC = () => {
                             <span className="px-2 py-0.5 bg-gray-100 rounded-md font-bold text-gray-800">
                               RPE {item.rpe || '-'}/10 • {rpeInfo?.label || 'Sesi Tercatat'}
                             </span>
-                            <span className="font-black text-emerald-900 font-mono text-xs">
+                            <span className="font-black text-[#0F2744] font-mono text-xs">
                               {item.load} AU
                             </span>
                             <span
@@ -1052,7 +1045,7 @@ export const ReportsView: React.FC = () => {
                                   ? 'bg-rose-100 text-rose-800'
                                   : isLow
                                   ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-[#EEF4FB] text-[#0F2744]'
                               }`}
                             >
                               {isHigh ? 'Beban Tinggi' : isLow ? 'Pemulihan' : 'Optimal'}
@@ -1073,8 +1066,8 @@ export const ReportsView: React.FC = () => {
           {/* SECTION 3: HASIL PENGUKURAN MOTORIK & FISIK              */}
           {/* ======================================================== */}
           <div className="space-y-3">
-            <h3 className="font-black text-xs uppercase tracking-wider text-emerald-950 border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-emerald-700" />
+            <h3 className="font-black text-xs uppercase tracking-wider text-[#0F2744] border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
+              <Zap className="w-4 h-4 text-[#1D4E89]" />
               3. Hasil Tes Motorik & Kebugaran Fisik Usia Dini
             </h3>
 
@@ -1145,7 +1138,7 @@ export const ReportsView: React.FC = () => {
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2 text-xs">
                           <div className="flex items-center gap-2">
                             <span className="font-extrabold text-gray-900 flex items-center gap-1.5">
-                              <TrendingUp className="w-4 h-4 text-emerald-600" />
+                              <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
                               Grafik Garis Perkembangan: {testObj?.name || activeTestId}
                             </span>
                             <span className="text-[10px] text-gray-500 font-mono">
@@ -1158,7 +1151,7 @@ export const ReportsView: React.FC = () => {
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                   isImproved
-                                    ? 'bg-emerald-100 text-emerald-800'
+                                    ? 'bg-[#EEF4FB] text-[#0F2744]'
                                     : 'bg-amber-100 text-amber-800'
                                 }`}
                               >
@@ -1190,8 +1183,8 @@ export const ReportsView: React.FC = () => {
                           >
                             <defs>
                               <linearGradient id="motorLineGradRep" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#059669" stopOpacity="0.25" />
-                                <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                                <stop offset="0%" stopColor="#1D4E89" stopOpacity="0.25" />
+                                <stop offset="100%" stopColor="#3B74B5" stopOpacity="0.0" />
                               </linearGradient>
                             </defs>
 
@@ -1239,7 +1232,7 @@ export const ReportsView: React.FC = () => {
                             <path
                               d={pathD}
                               fill="none"
-                              stroke="#059669"
+                              stroke="#1D4E89"
                               strokeWidth="3"
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -1261,7 +1254,7 @@ export const ReportsView: React.FC = () => {
                                   cx={pt.x}
                                   cy={pt.y}
                                   r="5"
-                                  fill="#059669"
+                                  fill="#1D4E89"
                                   stroke="#ffffff"
                                   strokeWidth="2.5"
                                 />
@@ -1272,7 +1265,7 @@ export const ReportsView: React.FC = () => {
                                   height="15"
                                   rx="3"
                                   fill="#ffffff"
-                                  stroke="#059669"
+                                  stroke="#1D4E89"
                                   strokeWidth="1"
                                 />
                                 <text
@@ -1281,7 +1274,7 @@ export const ReportsView: React.FC = () => {
                                   textAnchor="middle"
                                   fontSize="9"
                                   fontWeight="bold"
-                                  fill="#065f46"
+                                  fill="#0F2744"
                                   fontFamily="monospace"
                                 >
                                   {pt.numericValue} {pt.unit}
@@ -1334,17 +1327,17 @@ export const ReportsView: React.FC = () => {
                             </span>
                           </div>
                           <div className="text-right">
-                            <span className="font-black text-emerald-800 text-base block">
+                            <span className="font-black text-[#0F2744] text-base block">
                               {res.numericValue} <span className="text-xs font-semibold">{res.unit}</span>
                             </span>
-                            <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded font-bold">
+                            <span className="text-[10px] text-[#1D4E89] bg-[#EEF4FB] px-1.5 py-0.2 rounded font-bold">
                               Tercatat Resmi
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center justify-between pt-1 border-t border-gray-200/70 text-[10px] text-gray-500">
-                          <span className="flex items-center gap-1 text-emerald-800 font-semibold">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          <span className="flex items-center gap-1 text-[#0F2744] font-semibold">
+                            <CheckCircle2 className="w-3 h-3 text-[#1D4E89]" />
                             Protokol Standar CFA
                           </span>
                           <span>Pelatih: {res.testerName || 'Tim Pelatih'}</span>
@@ -1363,18 +1356,18 @@ export const ReportsView: React.FC = () => {
           {/* SECTION 4: TARGET LTAD (LONG-TERM ATHLETE DEVELOPMENT)   */}
           {/* ======================================================== */}
           <div className="space-y-3">
-            <h3 className="font-black text-xs uppercase tracking-wider text-emerald-950 border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-700" />
+            <h3 className="font-black text-xs uppercase tracking-wider text-[#0F2744] border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
+              <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
               4. Target Perkembangan Jangka Panjang (LTAD) & Karakter
             </h3>
 
             {/* LTAD Visual Pathway */}
-            <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between text-xs font-semibold text-emerald-950">
+            <div className="p-3 bg-[#EEF4FB]/70 border border-[#C7D8EC] rounded-xl flex items-center justify-between text-xs font-semibold text-[#0F2744]">
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <CheckCircle2 className="w-4 h-4 text-[#1D4E89]" />
                 Tahap Pembinaan: <strong>Active Start & FUNdamentals (Kelahiran 2016–2017)</strong>
               </span>
-              <span className="text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md font-bold">
+              <span className="text-[11px] text-[#1D4E89] bg-[#EEF4FB] px-2 py-0.5 rounded-md font-bold">
                 Format 7v7 LTAD
               </span>
             </div>
@@ -1387,13 +1380,13 @@ export const ReportsView: React.FC = () => {
                       <span className="font-bold text-gray-800">
                         Domain: {g.domain} (Target Evaluasi: {formatIndonesianDate(g.reviewDate)})
                       </span>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#EEF4FB] text-[#0F2744]">
                         {g.status}
                       </span>
                     </div>
                     <p className="text-gray-600"><strong>Target:</strong> {g.target}</p>
                     {g.evidenceNotes && (
-                      <p className="text-emerald-900 text-[11px]"><strong>Bukti Perkembangan:</strong> {g.evidenceNotes}</p>
+                      <p className="text-[#0F2744] text-[11px]"><strong>Bukti Perkembangan:</strong> {g.evidenceNotes}</p>
                     )}
                   </div>
                 ))}
@@ -1408,23 +1401,23 @@ export const ReportsView: React.FC = () => {
           {/* ======================================================== */}
           {playerPromReviews.length > 0 && (
             <div className="space-y-3">
-              <h3 className="font-black text-xs uppercase tracking-wider text-emerald-950 border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-emerald-700" />
+              <h3 className="font-black text-xs uppercase tracking-wider text-[#0F2744] border-b border-gray-200 pb-1.5 flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-[#1D4E89]" />
                 5. Status Evaluasi Kesiapan Promosi Tim A
               </h3>
-              <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs space-y-1">
+              <div className="p-3 bg-[#EEF4FB]/70 border border-[#C7D8EC] rounded-xl text-xs space-y-1">
                 <div className="flex justify-between items-center">
-                  <span className="font-bold text-emerald-950">
+                  <span className="font-bold text-[#0F2744]">
                     Keputusan Staf Pelatih: {playerPromReviews[0].recommendation}
                   </span>
-                  <span className="text-emerald-800 text-[11px]">
+                  <span className="text-[#0F2744] text-[11px]">
                     Tanggal: {formatIndonesianDate(playerPromReviews[0].reviewDate)}
                   </span>
                 </div>
-                <p className="text-emerald-900">
+                <p className="text-[#0F2744]">
                   <strong>Tindak Lanjut:</strong> {playerPromReviews[0].followUpPlan}
                 </p>
-                <div className="text-[10px] text-emerald-700 pt-1">
+                <div className="text-[10px] text-[#1D4E89] pt-1">
                   Staf Terlibat: {playerPromReviews[0].coachesInvolved.join(', ')}
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RefreshCw, Home, Trash2, ChevronDown, ChevronUp, Copy, Check, Shield } from 'lucide-react';
-import { safeStorage } from '../../utils/safeStorage.ts';
+import { AlertCircle, RefreshCw, Home, Trash2, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
+import { clearStaticAssetCachesOnly } from '../../utils/appUpdateEvaluator.ts';
 
 interface Props {
   children: ReactNode;
@@ -46,8 +46,8 @@ export class ErrorBoundary extends Component<Props, State> {
     window.location.href = '/';
   };
 
-  private handleResetCache = () => {
-    safeStorage.clearAppCache();
+  private handleResetCache = async () => {
+    await clearStaticAssetCachesOnly();
     window.location.href = '/';
   };
 
@@ -83,7 +83,7 @@ Timestamp: ${new Date().toISOString()}`;
               <button
                 type="button"
                 onClick={this.handleRetry}
-                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                className="px-3.5 py-1.5 bg-[#1D4E89] hover:bg-[#163C6B] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Coba Muat Ulang</span>
@@ -125,9 +125,9 @@ Timestamp: ${new Date().toISOString()}`;
                     <button
                       type="button"
                       onClick={this.handleCopyDetails}
-                      className="text-[10px] text-emerald-700 hover:underline flex items-center gap-1"
+                      className="text-[10px] text-[#1D4E89] hover:underline flex items-center gap-1"
                     >
-                      {this.state.isCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      {this.state.isCopied ? <Check className="w-3 h-3 text-[#1D4E89]" /> : <Copy className="w-3 h-3" />}
                       <span>{this.state.isCopied ? 'Tersalin' : 'Salin'}</span>
                     </button>
                   </div>
@@ -145,15 +145,17 @@ Timestamp: ${new Date().toISOString()}`;
         <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 font-sans">
           <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
             {/* Ambient emerald blur */}
-            <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-0 right-0 w-48 h-48 bg-[#1D4E89]/10 rounded-full blur-3xl pointer-events-none" />
 
             {/* CFA Logo & Title */}
             <div className="flex items-center gap-3 mb-6 pb-5 border-b border-slate-800">
-              <div className="w-12 h-12 rounded-2xl bg-white p-1 border border-emerald-500/30 flex items-center justify-center shrink-0 shadow-md">
-                <img src="/logo.png" alt="CFA" className="w-full h-full object-contain" />
-              </div>
+              <img
+                src="/logo.png"
+                alt="CFA"
+                className="w-11 h-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
+              />
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#93C5FD] block">
                   Castindo Football Academy
                 </span>
                 <h1 className="text-lg sm:text-xl font-black text-white">
@@ -178,7 +180,7 @@ Timestamp: ${new Date().toISOString()}`;
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-[#1D4E89] hover:bg-[#163C6B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#1D4E89]/20 transition-all cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Muat Ulang Halaman</span>
@@ -230,11 +232,11 @@ Timestamp: ${new Date().toISOString()}`;
                     <button
                       type="button"
                       onClick={this.handleCopyDetails}
-                      className="text-[10px] text-emerald-400 hover:underline flex items-center gap-1 shrink-0 ml-2"
+                      className="text-[10px] text-[#93C5FD] hover:underline flex items-center gap-1 shrink-0 ml-2"
                     >
                       {this.state.isCopied ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
+                          <Check className="w-3 h-3 text-[#93C5FD]" />
                           <span>Tersalin</span>
                         </>
                       ) : (

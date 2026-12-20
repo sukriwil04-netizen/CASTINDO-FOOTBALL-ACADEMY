@@ -1,7 +1,12 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from 'react';
 import {
   AcademyDatabase,
+  AcademyEvent,
   AttendanceRecord,
+  CoachAttendanceRecord,
+  CoachBoard,
+  CoachEducationProgress,
+  CoachProfile,
   LtadGoal,
   MotorTest,
   MotorTestResult,
@@ -18,26 +23,42 @@ import {
   ChildIdentityChangeRequest,
   MatchRecord,
 } from '../types/database.ts';
-import { api, safeSetDatabaseCache } from '../services/api.ts';
-import { safeStorage } from '../utils/safeStorage.ts';
 import { createEmptyDatabase } from '../utils/initialData.ts';
 import { useAuth } from './AuthContext.tsx';
+import { auth } from '../lib/firebase.ts';
+import { firestoreDb, subscribeToFirestoreDatabase } from '../services/firestoreDb.ts';
+import { safeStorage } from '../utils/safeStorage.ts';
+import { setActiveFirestoreSaveState } from '../utils/appUpdateEvaluator.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
+import {
+  formatWeekLabelId,
+  getWeekStartIso,
+  getWibNowParts,
+  isSessionEligibleForParentRpe,
+} from '../utils/academyAnalytics.ts';
 
 interface DataContextType {
   database: AcademyDatabase;
   isLoading: boolean;
   error: string | null;
+  syncStatus: 'connected' | 'syncing' | 'error' | 'offline';
+  lastSyncedAt: Date | null;
+  isSaving: boolean;
   refreshData: () => Promise<void>;
   seedDemo: () => Promise<void>;
   resetData: () => Promise<void>;
-  injectRegisteredPlayerAndUser: (player: Player | Player[], user?: any) => void;
+  injectRegisteredPlayerAndUser: (
+    player: Player | Player[],
+    user?: any,
+    registrations?: PlayerRegistration[]
+  ) => void;
 
   // Filters
   selectedTeamId: string;
   setSelectedTeamId: (teamId: string) => void;
-  selectedDateRange: string; // 'all' | 'last_30' | 'last_90' | 'this_year'
+  selectedDateRange: string;
   setSelectedDateRange: (range: string) => void;
-  selectedBirthYear: string; // 'all' | '2016' | '2017' | '2015'
+  selectedBirthYear: string;
   setSelectedBirthYear: (year: string) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
@@ -56,6 +77,11 @@ interface DataContextType {
   ltadGoals: LtadGoal[];
   promotionReviews: PromotionReview[];
   matches: MatchRecord[];
+  coachAttendances: CoachAttendanceRecord[];
+  coachEducationProgress: CoachEducationProgress[];
+  academyEvents: AcademyEvent[];
+  coachProfiles: CoachProfile[];
+  coachBoards: CoachBoard[];
   registrations: PlayerRegistration[];
   pendingRegistrationsCount: number;
 
@@ -119,7 +145,24 @@ interface DataContextType {
     }>
   ) => Promise<void>;
 
+  saveParentTrainingRpe: (params: {
+    sessionId: string;
+    playerId: string;
+    actualDurationMinutes: number;
+    rpe: number;
+    playerResponseNotes?: string;
+  }) => Promise<TrainingLoadRecord>;
+
+  reviseTrainingLoadRecord: (params: {
+    recordId: string;
+    newRpe: number;
+    newDurationMinutes: number;
+    playerResponseNotes?: string;
+    reason?: string;
+  }) => Promise<TrainingLoadRecord>;
+
   saveEvaluation: (data: Partial<TechnicalTacticalEvaluation>, id?: string) => Promise<void>;
+  togglePublishEvaluation: (id: string, published: boolean) => Promise<void>;
   deleteEvaluation: (id: string) => Promise<void>;
 
   saveMotorTestResult: (data: Partial<MotorTestResult>, id?: string) => Promise<void>;
@@ -127,10 +170,28 @@ interface DataContextType {
   deleteMotorTestResult: (id: string) => Promise<void>;
 
   saveLtadGoal: (data: Partial<LtadGoal>, id?: string) => Promise<void>;
+  togglePublishLtadGoal: (id: string, published: boolean) => Promise<void>;
   deleteLtadGoal: (id: string) => Promise<void>;
 
   savePromotionReview: (data: Partial<PromotionReview>, id?: string) => Promise<void>;
   deletePromotionReview: (id: string) => Promise<void>;
+
+  // Matches & Academy Events
+  saveMatch: (data: Partial<MatchRecord>, id?: string) => Promise<MatchRecord>;
+  deleteMatch: (id: string) => Promise<boolean>;
+  saveAcademyEvent: (data: Partial<AcademyEvent>, id?: string) => Promise<AcademyEvent>;
+  deleteAcademyEvent: (id: string) => Promise<boolean>;
+
+  // Coach Attendance, Education & Directory
+  saveCoachAttendance: (data: Partial<CoachAttendanceRecord>, id?: string) => Promise<CoachAttendanceRecord>;
+  deleteCoachAttendance: (id: string) => Promise<boolean>;
+  saveEducationProgress: (
+    data: Partial<CoachEducationProgress> & { userId: string; moduleId: string; category: string }
+  ) => Promise<CoachEducationProgress>;
+  saveCoachProfile: (data: Partial<CoachProfile>, id?: string) => Promise<CoachProfile>;
+  deleteCoachProfile: (id: string) => Promise<boolean>;
+  saveCoachBoard: (data: Partial<CoachBoard>, id?: string) => Promise<CoachBoard>;
+  deleteCoachBoard: (id: string) => Promise<boolean>;
 
   // Team Mutators
   createTeam: (t: Partial<Team>) => Promise<Team>;
@@ -172,11 +233,25 @@ interface DataContextType {
     totalLoad: number;
     averageLoad: number;
     completedSessionsCount: number;
-    weeklyAverages: { weekLabel: string; totalLoad: number }[];
-    recentLoads: { date: string; load: number; rpe: number | null; minutes: number }[];
+    weeklyAverages: { weekLabel: string; weekStartIso: string; totalLoad: number; sessionsCount: number }[];
+    recentLoads: {
+      id: string;
+      date: string;
+      load: number;
+      rpe: number | null;
+      minutes: number;
+      rpeSubmittedByRole?: 'coach' | 'parent';
+      rpeSubmittedByName?: string;
+      submittedAt?: string;
+      recordedAt?: string;
+      originalRpe?: number | null;
+      revisedAt?: string;
+      revisedByCoachName?: string;
+      revisionReason?: string;
+    }[];
   };
 
-  // Client Cache Recovery & Sync
+  // Recovery & Backup
   syncClientDataToServer: (clientData?: Partial<AcademyDatabase>) => Promise<any>;
   restoreAllData: () => Promise<any>;
   getRecoverySnapshotInfo: () => Promise<{
@@ -195,166 +270,188 @@ interface DataContextType {
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, firebaseUser, loginWithGoogle } = useAuth();
   const [database, setDatabase] = useState<AcademyDatabase>(createEmptyDatabase());
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Global filters (default to 'all' so no players are hidden by default)
+  const [syncStatus, setSyncStatus] = useState<'connected' | 'syncing' | 'error' | 'offline'>('connected');
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [subscriptionNonce, setSubscriptionNonce] = useState<number>(0);
+
+  // Global filters
   const [selectedTeamId, setSelectedTeamId] = useState<string>('all');
   const [selectedDateRange, setSelectedDateRange] = useState<string>('all');
   const [selectedBirthYear, setSelectedBirthYear] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const loadData = async () => {
-    if (!currentUser) {
+  const unsubRef = useRef<(() => void) | null>(null);
+  const prevCoachScopeRef = useRef<string>('');
+
+  // Real-Time Multi-Device Firebase Firestore Subscription
+  useEffect(() => {
+    if (unsubRef.current) {
+      unsubRef.current();
+      unsubRef.current = null;
+    }
+
+    if (!currentUser || !auth.currentUser) {
+      setDatabase(createEmptyDatabase());
       setIsLoading(false);
       return;
     }
+
     setIsLoading(true);
     setError(null);
-    try {
-      const data = await api.getDatabase();
-      setDatabase(data);
-    } catch (err: any) {
-      console.error('Error fetching database:', err);
-      setError(err.message || 'Gagal terhubung dengan basis data');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    setSyncStatus('syncing');
 
-  // Automatic bidirectional sync on client mount: upload any valid offline registrations/players to server
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cachedStr = safeStorage.getItem('cfa_database_cache');
-        if (cachedStr) {
-          const parsed = JSON.parse(cachedStr);
-          // If the cached database contains the old 20 dummy players, purge the cache immediately
-          if (
-            Array.isArray(parsed?.players) &&
-            parsed.players.some((p: any) => p && (p.id === 'CFA-2026-001' || p.fullName === 'Muhammad Fadhil Pratama'))
-          ) {
-            safeStorage.removeItem('cfa_database_cache');
-          } else if (
-            (Array.isArray(parsed?.players) && parsed.players.length > 0) ||
-            (Array.isArray(parsed?.playerRegistrations) && parsed.playerRegistrations.length > 0)
-          ) {
-            api.syncClientDataToServer(parsed).catch(() => {});
-          }
-        }
-      } catch {
-        // ignore
+    const unsubscribe = subscribeToFirestoreDatabase(
+      currentUser,
+      (nextDb) => {
+        setDatabase(nextDb);
+        setIsLoading(false);
+        setLastSyncedAt(new Date());
+        setSyncStatus(navigator.onLine ? 'connected' : 'offline');
+        setError(null);
+      },
+      (err) => {
+        console.error('Firestore real-time sync error:', err);
+        setIsLoading(false);
+        setError(formatUserErrorMessage(err, 'Gagal menyinkronkan data dengan Firebase Firestore'));
+        setSyncStatus('error');
       }
-    }
-  }, []);
+    );
 
-  useEffect(() => {
-    if (currentUser) {
-      loadData();
-    } else {
-      setIsLoading(false);
-    }
-  }, [currentUser?.id, currentUser?.role]);
+    unsubRef.current = unsubscribe;
+
+    const handleOnline = () => setSyncStatus('connected');
+    const handleOffline = () => setSyncStatus('offline');
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      if (unsubRef.current) {
+        unsubRef.current();
+        unsubRef.current = null;
+      }
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [currentUser?.id, currentUser?.role, currentUser?.assignedTeamId, firebaseUser?.uid, subscriptionNonce]);
 
   const refreshData = async () => {
-    await loadData();
+    setSyncStatus('syncing');
+    setSubscriptionNonce((n) => n + 1);
   };
 
-  const injectRegisteredPlayerAndUser = (playerOrPlayers: Player | Player[], user?: any) => {
-    const newPlayers = Array.isArray(playerOrPlayers) ? playerOrPlayers : [playerOrPlayers];
+  const injectRegisteredPlayerAndUser = (
+    playerOrPlayers: Player | Player[],
+    user?: any,
+    newRegistrations?: PlayerRegistration[]
+  ) => {
+    const newPlayers = (Array.isArray(playerOrPlayers) ? playerOrPlayers : [playerOrPlayers]).filter(
+      Boolean
+    );
+    const regsToAdd = (Array.isArray(newRegistrations) ? newRegistrations : []).filter(Boolean);
     setDatabase((prev) => {
       const newIds = new Set(newPlayers.map((p) => p.id));
-      const updatedPlayers = [...newPlayers, ...prev.players.filter((p) => !newIds.has(p.id))];
+      const updatedPlayers =
+        newPlayers.length > 0
+          ? [...newPlayers, ...prev.players.filter((p) => !newIds.has(p.id))]
+          : prev.players;
+      const newRegIds = new Set(regsToAdd.map((r) => r.id));
+      const updatedRegistrations =
+        regsToAdd.length > 0
+          ? [...regsToAdd, ...(prev.playerRegistrations || []).filter((r) => !newRegIds.has(r.id))]
+          : prev.playerRegistrations;
       const updatedUsers = user
         ? [user, ...prev.users.filter((u) => u.id !== user.id)]
         : prev.users;
       return {
         ...prev,
         players: updatedPlayers,
+        playerRegistrations: updatedRegistrations,
         users: updatedUsers,
       };
     });
-    // Trigger fresh load to ensure all relational data is synced
-    loadData();
   };
 
   const seedDemo = async () => {
-    setIsLoading(true);
-    try {
-      const demoDb = await api.seedDemo();
-      setDatabase(demoDb);
-    } catch (err: any) {
-      setError(err.message || 'Gagal memuat data demo');
-    } finally {
-      setIsLoading(false);
-    }
+    // Strictly disabled per zero-dummy-data rule
+    throw new Error('Data dummy telah dinonaktifkan. Silakan gunakan data pemain nyata.');
   };
 
   const resetData = async () => {
-    setIsLoading(true);
+    setIsSaving(true);
+    setSyncStatus('syncing');
     setError(null);
     try {
-      const emptyDb = await api.resetData();
-      setDatabase(emptyDb);
+      await firestoreDb.resetAcademyData();
+      setSyncStatus('connected');
     } catch (err: any) {
-      setError(err.message || 'Gagal mereset data');
+      setError(formatUserErrorMessage(err, 'Gagal mengosongkan data di Firebase'));
+      setSyncStatus('error');
       throw err;
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   const syncClientDataToServer = async (customData?: Partial<AcademyDatabase>) => {
-    setIsLoading(true);
-    setError(null);
+    setIsSaving(true);
+    setSyncStatus('syncing');
     try {
-      let dataToSend = customData;
-      if (!dataToSend && typeof window !== 'undefined') {
+      let dataToRestore = customData;
+      if (!dataToRestore && typeof window !== 'undefined') {
         const cached = safeStorage.getItem('cfa_database_cache');
         if (cached) {
-          dataToSend = JSON.parse(cached);
+          dataToRestore = JSON.parse(cached);
         }
       }
-      if (dataToSend) {
-        const res = await api.syncClientDataToServer(dataToSend);
-        if (res.database) {
-          setDatabase(res.database);
-        }
-        await loadData();
-        return res;
+      if (!dataToRestore) {
+        return { success: false, restoredPlayersCount: 0 };
       }
-      return { success: false, restoredPlayersCount: 0 };
-    } catch (err: any) {
-      console.error('Failed to sync client data to server:', err);
-      setError(err.message || 'Gagal menyinkronkan data lokal ke server');
-      throw err;
+      const res = await firestoreDb.restoreBackup(dataToRestore, 'merge');
+      safeStorage.removeItem('cfa_database_cache');
+      setSyncStatus('connected');
+      return { success: true, ...res };
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   const restoreAllData = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await api.restoreAllData();
-      if (res.database) {
-        setDatabase(res.database);
-      }
-      await loadData();
-      return res;
-    } catch (err: any) {
-      setError(err.message || 'Gagal memulihkan seluruh data');
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await syncClientDataToServer();
+    return res;
   };
 
   const getRecoverySnapshotInfo = async () => {
-    return api.getRecoverySnapshotInfo();
+    try {
+      const cached = safeStorage.getItem('cfa_database_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const pList = Array.isArray(parsed?.players) ? parsed.players : [];
+        return {
+          hasSnapshot: pList.length > 0,
+          playersCount: pList.length,
+          registrationsCount: Array.isArray(parsed?.playerRegistrations) ? parsed.playerRegistrations.length : 0,
+          usersCount: Array.isArray(parsed?.users) ? parsed.users.length : 0,
+          lastSaved: parsed?.meta?.lastUpdated || null,
+          samplePlayerNames: pList.slice(0, 5).map((p: any) => p.fullName).filter(Boolean),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      hasSnapshot: false,
+      playersCount: 0,
+      registrationsCount: 0,
+      usersCount: 0,
+      lastSaved: null,
+      samplePlayerNames: [],
+    };
   };
 
   const restoreOfficial20Players = async () => {
@@ -362,118 +459,100 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const deleteTestPlayers = async () => {
-    setIsLoading(true);
-    setError(null);
+    setIsSaving(true);
+    setSyncStatus('syncing');
     try {
-      const res = await api.deleteTestPlayers();
-      if (res.database) {
-        setDatabase(res.database);
-      }
-      await loadData();
+      const res = await firestoreDb.deleteTestPlayers(database.players);
+      setSyncStatus('connected');
       return res;
-    } catch (err: any) {
-      setError(err.message || 'Gagal membersihkan data uji coba');
-      throw err;
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   const restoreBackup = async (backupData: any, mode: 'replace' | 'merge' = 'replace') => {
-    setIsLoading(true);
+    setIsSaving(true);
+    setSyncStatus('syncing');
     setError(null);
     try {
-      const res = await api.restoreBackup(backupData, mode);
-      if (res.database) {
-        setDatabase(res.database);
-      }
-      await loadData();
+      const res = await firestoreDb.restoreBackup(backupData, mode);
+      setSyncStatus('connected');
       return res;
     } catch (err: any) {
-      setError(err.message || 'Gagal memulihkan berkas cadangan');
+      setError(formatUserErrorMessage(err, 'Gagal memulihkan cadangan ke Firebase'));
+      setSyncStatus('error');
       throw err;
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
-  // Mutators
-  const createPlayer = async (p: Partial<Player>) => {
-    const created = await api.createPlayer(p);
-    setDatabase((prev) => ({
-      ...prev,
-      players: [...prev.players, created],
-    }));
-    return created;
-  };
-
-  const updatePlayer = async (id: string, p: Partial<Player>) => {
-    const updated = await api.updatePlayer(id, p);
-    setDatabase((prev) => ({
-      ...prev,
-      players: prev.players.map((item) => (item.id === id ? updated : item)),
-    }));
-    return updated;
-  };
-
-  const archivePlayer = async (id: string, archive: boolean) => {
-    const updated = await api.archivePlayer(id, archive);
-    setDatabase((prev) => ({
-      ...prev,
-      players: prev.players.map((item) => (item.id === id ? updated : item)),
-    }));
-    return updated;
-  };
-
-  const deletePlayer = async (id: string) => {
-    setIsLoading(true);
-    setError(null);
+  // Wrapper helper for consistent loading & sync status feedback
+  const withSave = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setIsSaving(true);
+    setSyncStatus('syncing');
     try {
-      const ok = await api.deletePlayer(id);
-      if (ok) {
-        setDatabase((prev) => {
-          const nextDb = {
-            ...prev,
-            players: prev.players.filter((item) => item.id !== id),
-          };
-          safeSetDatabaseCache(nextDb);
-          return nextDb;
-        });
-      }
-      return ok;
+      const result = await fn();
+      setLastSyncedAt(new Date());
+      setSyncStatus('connected');
+      return result;
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus pemain');
+      setSyncStatus('error');
       throw err;
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
-  const importPlayersCsv = async (playersList: Partial<Player>[]) => {
-    const res = await api.importPlayersCsv(playersList);
-    await refreshData();
-    return res;
+  // Players Mutators
+  const createPlayer = (p: Partial<Player>) =>
+    withSave(() => firestoreDb.createPlayer(p, database.players));
+
+  const updatePlayer = (id: string, p: Partial<Player>) =>
+    withSave(() => firestoreDb.updatePlayer(id, p));
+
+  const archivePlayer = (id: string, archive: boolean) =>
+    withSave(() => firestoreDb.updatePlayer(id, { status: archive ? 'archived' : 'active' }));
+
+  const deletePlayer = (id: string) =>
+    withSave(() => firestoreDb.deletePlayer(id));
+
+  const importPlayersCsv = (playersList: Partial<Player>[]) =>
+    withSave(() => firestoreDb.importPlayersCsv(playersList, database.players));
+
+  // Sessions Mutators
+  const upsertLocalSession = (saved: TrainingSession) => {
+    setDatabase((prev) => {
+      const existingList = prev.trainingSessions || [];
+      const nextList = existingList.some((item) => item.id === saved.id)
+        ? existingList.map((item) => (item.id === saved.id ? saved : item))
+        : [saved, ...existingList];
+      return {
+        ...prev,
+        trainingSessions: nextList,
+      };
+    });
   };
 
-  const createSession = async (s: Partial<TrainingSession>) => {
-    const created = await api.createSession(s);
-    await refreshData();
-    return created;
-  };
+  const createSession = (s: Partial<TrainingSession>) =>
+    withSave(async () => {
+      const saved = await firestoreDb.saveSession(s);
+      upsertLocalSession(saved);
+      return saved;
+    });
 
-  const updateSession = async (id: string, s: Partial<TrainingSession>) => {
-    const updated = await api.updateSession(id, s);
-    await refreshData();
-    return updated;
-  };
+  const updateSession = (id: string, s: Partial<TrainingSession>) =>
+    withSave(async () => {
+      const saved = await firestoreDb.saveSession(s, id);
+      upsertLocalSession(saved);
+      return saved;
+    });
 
-  const deleteSession = async (id: string) => {
-    const ok = await api.deleteSession(id);
-    await refreshData();
-    return ok;
-  };
+  const deleteSession = (id: string) =>
+    withSave(() => firestoreDb.deleteSession(id));
 
-  const saveAttendanceBatch = async (
+  // Attendance & Training Load Batches
+  const saveAttendanceBatch = (
     sessionId: string,
     records: Array<{
       playerId: string;
@@ -481,12 +560,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       actualMinutes: number;
       notes?: string;
     }>
-  ) => {
-    await api.batchSaveAttendance(sessionId, records);
-    await refreshData();
-  };
+  ) => withSave(() => firestoreDb.batchSaveAttendance(sessionId, records, database.players));
 
-  const saveTrainingLoadBatch = async (
+  const saveTrainingLoadBatch = (
     sessionId: string,
     records: Array<{
       playerId: string;
@@ -495,202 +571,392 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       playerResponseNotes?: string;
     }>
   ) => {
-    await api.batchSaveTrainingLoad(sessionId, records);
-    await refreshData();
+    const sess = database.trainingSessions.find((s) => s.id === sessionId);
+    const sessionDate = sess?.date || getWibNowParts().dateIso;
+    const existingForSession = (database.trainingLoadRecords || []).filter(
+      (tl) => tl && tl.sessionId === sessionId
+    );
+    return withSave(() =>
+      firestoreDb.batchSaveTrainingLoad(
+        sessionId,
+        sessionDate,
+        records,
+        database.players,
+        currentUser?.name,
+        existingForSession
+      )
+    );
   };
 
+  const saveParentTrainingRpe = async (params: {
+    sessionId: string;
+    playerId: string;
+    actualDurationMinutes: number;
+    rpe: number;
+    playerResponseNotes?: string;
+  }): Promise<TrainingLoadRecord> => {
+    const sess = (database.trainingSessions || []).find((s) => s.id === params.sessionId);
+    if (!sess) {
+      throw new Error('Jadwal sesi latihan tidak ditemukan.');
+    }
+    const eligibility = isSessionEligibleForParentRpe(sess);
+    if (!eligibility.eligible) {
+      throw new Error(eligibility.reason || 'RPE hanya dapat diisi setelah sesi latihan berlangsung.');
+    }
+    const player = (database.players || []).find((p) => p.id === params.playerId);
+    if (!player) {
+      throw new Error('Data atlet tidak ditemukan.');
+    }
+    const existingRecord = (database.trainingLoadRecords || []).find(
+      (tl) => tl && tl.sessionId === params.sessionId && tl.playerId === params.playerId
+    );
+    if (existingRecord && existingRecord.rpe !== null && existingRecord.rpe !== undefined) {
+      throw new Error(
+        'RPE untuk sesi latihan ini sudah dikirim sebelumnya. Hubungi pelatih jika diperlukan koreksi.'
+      );
+    }
+    return withSave(() =>
+      firestoreDb.saveParentTrainingRpe({
+        sessionId: sess.id,
+        sessionDate: sess.date,
+        player,
+        parentName: currentUser?.name || currentUser?.email || 'Wali Murid',
+        actualDurationMinutes: params.actualDurationMinutes,
+        rpe: params.rpe,
+        playerResponseNotes: params.playerResponseNotes,
+        hasExistingRecord: Boolean(existingRecord),
+      })
+    );
+  };
+
+  const reviseTrainingLoadRecord = async (params: {
+    recordId: string;
+    newRpe: number;
+    newDurationMinutes: number;
+    playerResponseNotes?: string;
+    reason?: string;
+  }): Promise<TrainingLoadRecord> => {
+    const existing = (database.trainingLoadRecords || []).find((tl) => tl && tl.id === params.recordId);
+    if (!existing) {
+      throw new Error('Catatan beban latihan tidak ditemukan.');
+    }
+    return withSave(() =>
+      firestoreDb.reviseTrainingLoadRecord({
+        existing,
+        newRpe: params.newRpe,
+        newDurationMinutes: params.newDurationMinutes,
+        playerResponseNotes: params.playerResponseNotes,
+        coachName: currentUser?.name || currentUser?.email || 'Pelatih',
+        reason: params.reason,
+      })
+    );
+  };
+
+  // Evaluations
   const saveEvaluation = async (data: Partial<TechnicalTacticalEvaluation>, id?: string) => {
-    await api.saveEvaluation(data, id);
-    await refreshData();
+    await withSave(() => firestoreDb.saveEvaluation(data, database.players, id));
   };
 
-  const deleteEvaluation = async (id: string) => {
-    await api.deleteEvaluation(id);
-    setDatabase((prev) => ({
-      ...prev,
-      evaluations: prev.evaluations.filter((e) => e.id !== id),
-    }));
+  const togglePublishEvaluation = async (id: string, published: boolean) => {
+    await withSave(() => firestoreDb.togglePublishEvaluation(id, published));
   };
 
+  const deleteEvaluation = (id: string) =>
+    withSave(() => firestoreDb.deleteEvaluation(id));
+
+  // Motor Test Results
   const saveMotorTestResult = async (data: Partial<MotorTestResult>, id?: string) => {
-    await api.saveMotorTestResult(data, id);
-    await refreshData();
+    await withSave(() => firestoreDb.saveMotorTestResult(data, database.players, id));
   };
 
   const togglePublishMotorTestResult = async (id: string, published: boolean) => {
-    await api.togglePublishMotorTestResult(id, published);
-    setDatabase((prev) => ({
-      ...prev,
-      motorTestResults: prev.motorTestResults.map((r) =>
-        r.id === id ? { ...r, publishedToParents: published } : r
-      ),
-    }));
+    await withSave(() => firestoreDb.togglePublishMotorTestResult(id, published));
   };
 
-  const deleteMotorTestResult = async (id: string) => {
-    await api.deleteMotorTestResult(id);
-    setDatabase((prev) => ({
-      ...prev,
-      motorTestResults: prev.motorTestResults.filter((r) => r.id !== id),
-    }));
-  };
+  const deleteMotorTestResult = (id: string) =>
+    withSave(() => firestoreDb.deleteMotorTestResult(id));
 
+  // LTAD Goals
   const saveLtadGoal = async (data: Partial<LtadGoal>, id?: string) => {
-    await api.saveLtadGoal(data, id);
-    await refreshData();
+    await withSave(() => firestoreDb.saveLtadGoal(data, database.players, id));
   };
 
-  const deleteLtadGoal = async (id: string) => {
-    await api.deleteLtadGoal(id);
-    setDatabase((prev) => ({
-      ...prev,
-      ltadGoals: prev.ltadGoals.filter((g) => g.id !== id),
-    }));
+  const togglePublishLtadGoal = async (id: string, published: boolean) => {
+    await withSave(() => firestoreDb.togglePublishLtadGoal(id, published));
   };
 
+  const deleteLtadGoal = (id: string) =>
+    withSave(() => firestoreDb.deleteLtadGoal(id));
+
+  // Promotion Reviews
   const savePromotionReview = async (data: Partial<PromotionReview>, id?: string) => {
-    await api.savePromotionReview(data, id);
-    await refreshData();
+    await withSave(() => firestoreDb.savePromotionReview(data, id, database.players));
   };
 
-  const deletePromotionReview = async (id: string) => {
-    await api.deletePromotionReview(id);
-    setDatabase((prev) => ({
-      ...prev,
-      promotionReviews: prev.promotionReviews.filter((p) => p.id !== id),
-    }));
-  };
+  const deletePromotionReview = (id: string) =>
+    withSave(() => firestoreDb.deletePromotionReview(id));
 
-  // Team Mutators
-  const createTeam = async (t: Partial<Team>) => {
-    const res = await api.createTeam(t);
-    await refreshData();
-    return res;
-  };
+  // Matches & Academy Events
+  const saveMatch = (data: Partial<MatchRecord>, id?: string) =>
+    withSave(() => firestoreDb.saveMatch(data, id));
+  const deleteMatch = (id: string) =>
+    withSave(() => firestoreDb.deleteMatch(id));
 
-  const updateTeam = async (id: string, t: Partial<Team>) => {
-    const res = await api.updateTeam(id, t);
-    await refreshData();
-    return res;
-  };
+  const saveAcademyEvent = (data: Partial<AcademyEvent>, id?: string) =>
+    withSave(() => firestoreDb.saveAcademyEvent(data, id));
+  const deleteAcademyEvent = (id: string) =>
+    withSave(() => firestoreDb.deleteAcademyEvent(id));
 
-  const deleteTeam = async (id: string) => {
-    const res = await api.deleteTeam(id);
-    await refreshData();
-    return res;
-  };
+  // Coach Attendance, Education & Directory
+  const saveCoachAttendance = (data: Partial<CoachAttendanceRecord>, id?: string) =>
+    withSave(() => firestoreDb.saveCoachAttendance(data, id));
+  const deleteCoachAttendance = (id: string) =>
+    withSave(() => firestoreDb.deleteCoachAttendance(id));
 
-  // Motor Test Mutators
-  const createMotorTest = async (t: Partial<MotorTest>) => {
-    const res = await api.createMotorTest(t);
-    await refreshData();
-    return res;
-  };
+  const saveEducationProgress = (
+    data: Partial<CoachEducationProgress> & { userId: string; moduleId: string; category: string }
+  ) => withSave(() => firestoreDb.saveEducationProgress(data));
 
-  const updateMotorTest = async (id: string, t: Partial<MotorTest>) => {
-    const res = await api.updateMotorTest(id, t);
-    await refreshData();
-    return res;
-  };
+  const saveCoachProfile = (data: Partial<CoachProfile>, id?: string) =>
+    withSave(() => firestoreDb.saveCoachProfile(data, id));
+  const deleteCoachProfile = (id: string) =>
+    withSave(() => firestoreDb.deleteCoachProfile(id));
 
-  const deleteMotorTest = async (id: string) => {
-    const res = await api.deleteMotorTest(id);
-    await refreshData();
-    return res;
-  };
+  const saveCoachBoard = (data: Partial<CoachBoard>, id?: string) =>
+    withSave(() => firestoreDb.saveCoachBoard(data, id));
+  const deleteCoachBoard = (id: string) =>
+    withSave(() => firestoreDb.deleteCoachBoard(id));
 
-  // Self-Service Registration Mutators
-  const createRegistration = async (data: Partial<PlayerRegistration>) => {
-    const created = await api.createRegistration(data);
-    setDatabase((prev) => ({
-      ...prev,
-      playerRegistrations: [created, ...(prev.playerRegistrations || [])],
-    }));
-    return created;
-  };
+  // Teams & Motor Tests Protocols
+  const createTeam = (t: Partial<Team>) => withSave(() => firestoreDb.saveTeam(t));
+  const updateTeam = (id: string, t: Partial<Team>) => withSave(() => firestoreDb.saveTeam(t, id));
+  const deleteTeam = (id: string) => withSave(() => firestoreDb.deleteTeam(id));
 
-  const updateRegistration = async (id: string, updates: Partial<PlayerRegistration>) => {
-    const updated = await api.updateRegistration(id, updates);
-    setDatabase((prev) => ({
-      ...prev,
-      playerRegistrations: (prev.playerRegistrations || []).map((r) =>
-        r.id === id ? updated : r
-      ),
-    }));
-    return updated;
-  };
+  const createMotorTest = (t: Partial<MotorTest>) => withSave(() => firestoreDb.saveMotorTest(t));
+  const updateMotorTest = (id: string, t: Partial<MotorTest>) =>
+    withSave(() => firestoreDb.saveMotorTest(t, id));
+  const deleteMotorTest = (id: string) => withSave(() => firestoreDb.deleteMotorTest(id));
 
-  const approveRegistration = async (
+  // Self-Service Registrations
+  const createRegistration = (data: Partial<PlayerRegistration>) =>
+    withSave(() => firestoreDb.createRegistration(data));
+
+  const updateRegistration = (id: string, updates: Partial<PlayerRegistration>) =>
+    withSave(() => firestoreDb.updateRegistration(id, updates));
+
+  const approveRegistration = (
     id: string,
     options: { teamId: string; adminNotes?: string; reviewerName: string; overrideDuplicate?: boolean }
-  ) => {
-    const result = await api.approveRegistration(id, options);
-    setDatabase((prev) => ({
-      ...prev,
-      players: [...prev.players, result.player],
-      playerRegistrations: (prev.playerRegistrations || []).map((r) =>
-        r.id === id ? result.registration : r
-      ),
-    }));
-    return result;
-  };
+  ) => withSave(() => firestoreDb.approveRegistration(id, options, database.players));
 
-  const rejectRegistration = async (
-    id: string,
-    options: { reason: string; reviewerName: string }
-  ) => {
-    const result = await api.rejectRegistration(id, options);
-    setDatabase((prev) => ({
-      ...prev,
-      playerRegistrations: (prev.playerRegistrations || []).map((r) =>
-        r.id === id ? result.registration : r
-      ),
-    }));
-    return result.registration;
-  };
+  const rejectRegistration = (id: string, options: { reason: string; reviewerName: string }) =>
+    withSave(() =>
+      firestoreDb.updateRegistration(id, {
+        status: 'rejected',
+        adminNotes: options.reason,
+        reviewerName: options.reviewerName,
+        reviewedAt: new Date().toISOString(),
+      })
+    );
 
-  const requestRevisionRegistration = async (
+  const requestRevisionRegistration = (
     id: string,
     options: { notes: string; reviewerName: string }
-  ) => {
-    const result = await api.requestRevisionRegistration(id, options);
-    setDatabase((prev) => ({
-      ...prev,
-      playerRegistrations: (prev.playerRegistrations || []).map((r) =>
-        r.id === id ? result.registration : r
-      ),
-    }));
-    return result.registration;
-  };
+  ) =>
+    withSave(() =>
+      firestoreDb.updateRegistration(id, {
+        status: 'needs_revision',
+        adminNotes: options.notes,
+        reviewerName: options.reviewerName,
+        reviewedAt: new Date().toISOString(),
+      })
+    );
 
-  const deleteRegistration = async (id: string) => {
-    const ok = await api.deleteRegistration(id);
-    if (ok) {
-      setDatabase((prev) => ({
-        ...prev,
-        playerRegistrations: (prev.playerRegistrations || []).filter((r) => r.id !== id),
-      }));
-    }
-    return ok;
-  };
+  const deleteRegistration = (id: string) =>
+    withSave(() => firestoreDb.deleteRegistration(id));
 
   const checkDuplicatePlayer = async (fullName: string, birthDate: string) => {
-    return api.checkDuplicatePlayer(fullName, birthDate);
+    const cleanName = (fullName || '').trim().toLowerCase();
+    const matched = (database.players || []).find(
+      (p) =>
+        p.fullName?.trim().toLowerCase() === cleanName &&
+        (!birthDate || p.birthDate === birthDate)
+    );
+    if (matched) {
+      return {
+        isDuplicate: true,
+        matchedPlayer: matched,
+        message: `Atlet atas nama "${matched.fullName}" sudah terdaftar (${matched.id}).`,
+      };
+    }
+    return { isDuplicate: false };
   };
 
-  // Filtered views (safely guarded against undefined database keys)
-  const players = useMemo(() => database?.players || [], [database?.players]);
+  // Parent Portal Mutators
+  const createParentInviteCode = (playerId: string, createdBy?: string, relationship?: string) => {
+    const player = database.players.find((p) => p.id === playerId) || {
+      id: playerId,
+      fullName: playerId,
+    } as Player;
+    return withSave(() => firestoreDb.createParentInviteCode(player, createdBy, relationship));
+  };
+
+  const submitParentLinkRequest = (data: any) =>
+    withSave(() => firestoreDb.createParentLinkRequest(data));
+
+  const approveParentLinkRequest = (id: string, adminName?: string) =>
+    withSave(() => firestoreDb.approveParentLinkRequest(id, adminName));
+
+  const rejectParentLinkRequest = (id: string, reason: string, adminName?: string) =>
+    withSave(() => firestoreDb.rejectParentLinkRequest(id, reason, adminName));
+
+  const linkParentDirect = (parentId: string, playerId: string, adminName?: string) =>
+    withSave(() => firestoreDb.linkParentDirect(parentId, playerId, adminName));
+
+  const unlinkParentDirect = (parentId: string, playerId: string, _adminName?: string) =>
+    withSave(() => firestoreDb.unlinkParentDirect(parentId, playerId));
+
+  const parentUpdateChildBasicInfo = (parentId: string, playerId: string, updates: any) =>
+    withSave(() => firestoreDb.parentUpdateChildBasicInfo(parentId, playerId, updates));
+
+  const createChildIdentityChangeRequest = (data: any) =>
+    withSave(() => firestoreDb.createChildIdentityChangeRequest(data));
+
+  const approveChildIdentityChangeRequest = (id: string, adminName?: string) =>
+    withSave(() => firestoreDb.approveChildIdentityChangeRequest(id, adminName));
+
+  const rejectChildIdentityChangeRequest = (id: string, adminNotes: string, adminName?: string) =>
+    withSave(() => firestoreDb.rejectChildIdentityChangeRequest(id, adminNotes, adminName));
+
+  const registerParentUser = async (data: any) => {
+    const user = await loginWithGoogle({
+      preferredRole: 'parent',
+      name: data.name,
+      phone: data.phone,
+      relationship: data.relationship,
+    });
+    if (data.inviteCode) {
+      const req = await submitParentLinkRequest({
+        parentId: user.id,
+        parentName: user.name,
+        parentEmail: user.email,
+        parentPhone: user.phone,
+        relationship: user.relationship || 'Wali',
+        inviteCodeUsed: data.inviteCode,
+      });
+      return { user, linkedPlayerId: req.playerId };
+    }
+    return { user };
+  };
+
+  const fetchParentAuditLogs = async (playerId?: string) => {
+    const logs = database.parentAuditLogs || [];
+    return playerId ? logs.filter((l) => l.playerId === playerId) : logs;
+  };
+
+  // Filtered views with defensive Coach Team Isolation
+  const isCoachScopedView =
+    (currentUser?.role === 'head_coach' || currentUser?.role === 'assistant_coach') &&
+    Boolean(currentUser?.assignedTeamId?.trim()) &&
+    currentUser?.assignedTeamId?.trim() !== 'all';
+  const coachTeamScope = isCoachScopedView ? currentUser!.assignedTeamId!.trim() : '';
+
+  useEffect(() => {
+    if (coachTeamScope) {
+      setSelectedTeamId(coachTeamScope);
+    } else if (prevCoachScopeRef.current) {
+      setSelectedTeamId('all');
+    }
+    prevCoachScopeRef.current = coachTeamScope;
+  }, [coachTeamScope]);
+
+  const players = useMemo(() => {
+    const all = database?.players || [];
+    if (!coachTeamScope) return all;
+    return all.filter((p) => p && p.teamId === coachTeamScope);
+  }, [database?.players, coachTeamScope]);
+
+  const scopedPlayerIds = useMemo(
+    () => new Set(players.map((p) => p.id)),
+    [players]
+  );
+
   const activePlayers = useMemo(() => players.filter((p) => p && p.status === 'active'), [players]);
   const archivedPlayers = useMemo(() => players.filter((p) => p && p.status === 'archived'), [players]);
   const teams = useMemo(() => database?.teams || [], [database?.teams]);
-  const sessions = useMemo(() => database?.trainingSessions || [], [database?.trainingSessions]);
-  const attendanceRecords = useMemo(() => database?.attendanceRecords || [], [database?.attendanceRecords]);
-  const trainingLoads = useMemo(() => database?.trainingLoadRecords || [], [database?.trainingLoadRecords]);
-  const evaluations = useMemo(() => database?.evaluations || [], [database?.evaluations]);
+  const sessions = useMemo(() => {
+    const all = database?.trainingSessions || [];
+    if (!coachTeamScope) return all;
+    return all.filter((s) => s && (s.teamId === 'all' || s.teamId === coachTeamScope));
+  }, [database?.trainingSessions, coachTeamScope]);
+
+  const attendanceRecords = useMemo(() => {
+    const all = database?.attendanceRecords || [];
+    if (!coachTeamScope) return all;
+    return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
+  }, [database?.attendanceRecords, coachTeamScope, scopedPlayerIds]);
+
+  const trainingLoads = useMemo(() => {
+    const all = database?.trainingLoadRecords || [];
+    if (!coachTeamScope) return all;
+    return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
+  }, [database?.trainingLoadRecords, coachTeamScope, scopedPlayerIds]);
+
+  const evaluations = useMemo(() => {
+    const all = database?.evaluations || [];
+    if (!coachTeamScope) return all;
+    return all.filter((e) => e && scopedPlayerIds.has(e.playerId));
+  }, [database?.evaluations, coachTeamScope, scopedPlayerIds]);
+
   const motorTests = useMemo(() => database?.motorTests || [], [database?.motorTests]);
-  const motorTestResults = useMemo(() => database?.motorTestResults || [], [database?.motorTestResults]);
-  const ltadGoals = useMemo(() => database?.ltadGoals || [], [database?.ltadGoals]);
-  const promotionReviews = useMemo(() => database?.promotionReviews || [], [database?.promotionReviews]);
+  const motorTestResults = useMemo(() => {
+    const all = database?.motorTestResults || [];
+    if (!coachTeamScope) return all;
+    return all.filter((m) => m && scopedPlayerIds.has(m.playerId));
+  }, [database?.motorTestResults, coachTeamScope, scopedPlayerIds]);
+
+  const ltadGoals = useMemo(() => {
+    const all = database?.ltadGoals || [];
+    if (!coachTeamScope) return all;
+    return all.filter((g) => g && scopedPlayerIds.has(g.playerId));
+  }, [database?.ltadGoals, coachTeamScope, scopedPlayerIds]);
+
+  const promotionReviews = useMemo(() => {
+    const all = database?.promotionReviews || [];
+    if (!coachTeamScope) return all;
+    return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
+  }, [database?.promotionReviews, coachTeamScope, scopedPlayerIds]);
+
+  const matches = useMemo(() => {
+    const all = database?.matches || [];
+    if (!coachTeamScope) return all;
+    return all.filter((m) => m && m.teamId === coachTeamScope);
+  }, [database?.matches, coachTeamScope]);
+
+  const coachAttendances = useMemo(() => {
+    return database?.coachAttendances || [];
+  }, [database?.coachAttendances]);
+
+  const coachEducationProgress = useMemo(() => {
+    return database?.coachEducationProgress || [];
+  }, [database?.coachEducationProgress]);
+
+  const academyEvents = useMemo(() => {
+    const all = database?.academyEvents || [];
+    if (!coachTeamScope) return all;
+    return all.filter((e) => e && (e.teamId === 'all' || e.teamId === coachTeamScope));
+  }, [database?.academyEvents, coachTeamScope]);
+
+  const coachProfiles = useMemo(() => {
+    return database?.coachProfiles || [];
+  }, [database?.coachProfiles]);
+
+  const coachBoards = useMemo(() => {
+    const all = database?.coachBoards || [];
+    if (!coachTeamScope) return all;
+    return all.filter((b) => b && (b.teamId === 'all' || b.teamId === coachTeamScope));
+  }, [database?.coachBoards, coachTeamScope]);
+
   const registrations = useMemo(
     () => database.playerRegistrations || [],
     [database.playerRegistrations]
@@ -726,85 +992,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [childIdentityChangeRequests]
   );
 
-  // Parent Portal Mutator Implementations
-  const createParentInviteCode = async (playerId: string, createdBy?: string, relationship?: string) => {
-    const inv = await api.createParentInviteCode(playerId, createdBy, relationship);
-    await refreshData();
-    return inv;
-  };
-
-  const submitParentLinkRequest = async (data: any) => {
-    const req = await api.createParentLinkRequest(data);
-    await refreshData();
-    return req;
-  };
-
-  const approveParentLinkRequest = async (id: string, adminName?: string) => {
-    const req = await api.approveParentLinkRequest(id, adminName);
-    await refreshData();
-    return req;
-  };
-
-  const rejectParentLinkRequest = async (id: string, reason: string, adminName?: string) => {
-    const req = await api.rejectParentLinkRequest(id, reason, adminName);
-    await refreshData();
-    return req;
-  };
-
-  const linkParentDirect = async (parentId: string, playerId: string, adminName?: string) => {
-    const ok = await api.linkParentToPlayer(parentId, playerId, adminName);
-    await refreshData();
-    return ok;
-  };
-
-  const unlinkParentDirect = async (parentId: string, playerId: string, adminName?: string) => {
-    const ok = await api.unlinkParentFromPlayer(parentId, playerId, adminName);
-    await refreshData();
-    return ok;
-  };
-
-  const parentUpdateChildBasicInfo = async (parentId: string, playerId: string, updates: any) => {
-    const p = await api.parentUpdateChildBasicInfo(parentId, playerId, updates);
-    await refreshData();
-    return p;
-  };
-
-  const createChildIdentityChangeRequest = async (data: any) => {
-    const req = await api.createChildIdentityChangeRequest(data);
-    await refreshData();
-    return req;
-  };
-
-  const approveChildIdentityChangeRequest = async (id: string, adminName?: string) => {
-    const req = await api.approveChildIdentityChangeRequest(id, adminName);
-    await refreshData();
-    return req;
-  };
-
-  const rejectChildIdentityChangeRequest = async (id: string, adminNotes: string, adminName?: string) => {
-    const req = await api.rejectChildIdentityChangeRequest(id, adminNotes, adminName);
-    await refreshData();
-    return req;
-  };
-
-  const registerParentUser = async (data: any) => {
-    const res = await api.registerParent(data);
-    await refreshData();
-    return res;
-  };
-
-  const fetchParentAuditLogs = async (playerId?: string) => {
-    return api.getParentAuditLogs(playerId);
-  };
-
-  // Accurate Attendance Stats per Player (only non-cancelled sessions that occurred)
+  // Analytics Helpers
   const getPlayerAttendanceStats = (playerId: string) => {
     const player = players.find((p) => p && p.id === playerId);
     if (!player) {
       return { totalSessions: 0, attended: 0, late: 0, excused: 0, sick: 0, absent: 0, percentage: 0, totalMinutes: 0 };
     }
 
-    // Filter sessions applicable to player's team and completed
     const completedSessionIds = new Set(
       (sessions || [])
         .filter((s) => s && s.teamId === player.teamId && s.status === 'completed')
@@ -832,7 +1026,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     const totalHeld = completedSessionIds.size;
-    // Hadir + Terlambat counts as participation
     const participationCount = attended + late;
     const percentage = totalHeld > 0 ? Math.round((participationCount / totalHeld) * 100) : 0;
 
@@ -848,46 +1041,79 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
-  // Accurate Training Load stats per Player
   const getPlayerTrainingLoadStats = (playerId: string) => {
     const loads = (trainingLoads || []).filter((tl) => tl && tl.playerId === playerId);
     let totalLoad = 0;
     let validSessionsCount = 0;
 
-    const recentLoads: { date: string; load: number; rpe: number | null; minutes: number }[] = [];
-
-    // Sort by session date asc
+    const recentLoads: {
+      id: string;
+      date: string;
+      load: number;
+      rpe: number | null;
+      minutes: number;
+      rpeSubmittedByRole?: 'coach' | 'parent';
+      rpeSubmittedByName?: string;
+      submittedAt?: string;
+      recordedAt?: string;
+      originalRpe?: number | null;
+      revisedAt?: string;
+      revisedByCoachName?: string;
+      revisionReason?: string;
+    }[] = [];
     const sorted = [...loads].sort((a, b) => (a.sessionDate || '').localeCompare(b.sessionDate || ''));
 
     sorted.forEach((tl) => {
-      if (tl && tl.trainingLoad !== null && tl.trainingLoad !== undefined && tl.trainingLoad > 0) {
+      if (
+        tl &&
+        tl.rpe !== null &&
+        tl.rpe !== undefined &&
+        tl.rpe >= 0 &&
+        tl.trainingLoad !== null &&
+        tl.trainingLoad !== undefined &&
+        tl.trainingLoad >= 0
+      ) {
         totalLoad += tl.trainingLoad;
         validSessionsCount++;
         recentLoads.push({
+          id: tl.id,
           date: tl.sessionDate || '',
           load: tl.trainingLoad,
           rpe: tl.rpe,
           minutes: tl.actualDurationMinutes || 0,
+          rpeSubmittedByRole: tl.rpeSubmittedByRole,
+          rpeSubmittedByName: tl.rpeSubmittedByName,
+          submittedAt: tl.submittedAt,
+          recordedAt: tl.recordedAt,
+          originalRpe: tl.originalRpe,
+          revisedAt: tl.revisedAt,
+          revisedByCoachName: tl.revisedByCoachName,
+          revisionReason: tl.revisionReason,
         });
       }
     });
 
     const averageLoad = validSessionsCount > 0 ? Math.round(totalLoad / validSessionsCount) : 0;
 
-    // Group into weekly loads
-    const weeklyMap = new Map<string, number>();
+    const weeklyMap = new Map<string, { totalLoad: number; sessionsCount: number }>();
     recentLoads.forEach((item) => {
       if (!item.date) return;
-      const d = new Date(item.date);
-      // Week label: "W-MM/DD"
-      const weekLabel = `Tgl ${d.getDate()}/${d.getMonth() + 1}`;
-      weeklyMap.set(weekLabel, (weeklyMap.get(weekLabel) || 0) + item.load);
+      const weekStart = getWeekStartIso(item.date);
+      const prev = weeklyMap.get(weekStart) || { totalLoad: 0, sessionsCount: 0 };
+      weeklyMap.set(weekStart, {
+        totalLoad: prev.totalLoad + item.load,
+        sessionsCount: prev.sessionsCount + 1,
+      });
     });
 
-    const weeklyAverages = Array.from(weeklyMap.entries()).map(([weekLabel, load]) => ({
-      weekLabel,
-      totalLoad: load,
-    }));
+    const weeklyAverages = Array.from(weeklyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([weekStartIso, val]) => ({
+        weekStartIso,
+        weekLabel: formatWeekLabelId(weekStartIso),
+        totalLoad: val.totalLoad,
+        sessionsCount: val.sessionsCount,
+      }));
 
     return {
       totalLoad,
@@ -898,12 +1124,20 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
+  useEffect(() => {
+    setActiveFirestoreSaveState(isSaving);
+    return () => setActiveFirestoreSaveState(false);
+  }, [isSaving]);
+
   return (
     <DataContext.Provider
       value={{
         database,
         isLoading,
         error,
+        syncStatus,
+        lastSyncedAt,
+        isSaving,
         refreshData,
         seedDemo,
         resetData,
@@ -927,7 +1161,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         motorTestResults,
         ltadGoals,
         promotionReviews,
-        matches: database.matches || [],
+        matches,
+        coachAttendances,
+        coachEducationProgress,
+        academyEvents,
+        coachProfiles,
+        coachBoards,
         createPlayer,
         updatePlayer,
         archivePlayer,
@@ -938,15 +1177,30 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteSession,
         saveAttendanceBatch,
         saveTrainingLoadBatch,
+        saveParentTrainingRpe,
+        reviseTrainingLoadRecord,
         saveEvaluation,
+        togglePublishEvaluation,
         deleteEvaluation,
         saveMotorTestResult,
         togglePublishMotorTestResult,
         deleteMotorTestResult,
         saveLtadGoal,
+        togglePublishLtadGoal,
         deleteLtadGoal,
         savePromotionReview,
         deletePromotionReview,
+        saveMatch,
+        deleteMatch,
+        saveAcademyEvent,
+        deleteAcademyEvent,
+        saveCoachAttendance,
+        deleteCoachAttendance,
+        saveEducationProgress,
+        saveCoachProfile,
+        deleteCoachProfile,
+        saveCoachBoard,
+        deleteCoachBoard,
         registrations,
         pendingRegistrationsCount,
         createRegistration,

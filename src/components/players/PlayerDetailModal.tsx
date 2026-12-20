@@ -138,10 +138,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-4 max-h-[92vh] flex flex-col">
         {/* Header Hero */}
-        <div className="px-6 py-5 bg-gradient-to-r from-emerald-950 via-emerald-900 to-green-900 text-white relative">
+        <div className="px-6 py-5 bg-gradient-to-r from-[#0F2744] via-[#15365E] to-[#1D4E89] text-white relative">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center space-x-4">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-800 border-2 border-emerald-400 flex items-center justify-center font-black text-xl text-white shadow-md">
+              <div className="w-14 h-14 rounded-2xl bg-[#0F2744] border-2 border-[#3B74B5] flex items-center justify-center font-black text-xl text-white shadow-md">
                 {player.photoUrl ? (
                   <img
                     src={player.photoUrl}
@@ -162,7 +162,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       #{player.jerseyNumber}
                     </span>
                   )}
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#1D4E89]/30 text-[#DCE8F8] border border-[#3B74B5]/30">
                     {player.id}
                   </span>
                   {player.status === 'archived' && (
@@ -171,7 +171,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-emerald-200 flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 font-medium">
+                <div className="text-xs text-[#DCE8F8] flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 font-medium">
                   {player.jerseyNumber !== undefined && (
                     <>
                       <span>No. Jersey: <strong className="text-amber-300">#{player.jerseyNumber}</strong></span>
@@ -195,7 +195,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             <div className="flex items-center space-x-2">
               <button
                 onClick={() => setIsPrintReportOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
                 title="Cetak Raport Perkembangan Atlet ke PDF"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -206,7 +206,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <>
                   <button
                     onClick={() => onEdit(player)}
-                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold border border-emerald-600 transition-colors"
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#0F2744] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-semibold border border-[#1D4E89] transition-colors"
                   >
                     <Edit className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -216,7 +216,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                     className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       player.status === 'archived'
                         ? 'bg-blue-800 hover:bg-blue-700 text-white'
-                        : 'bg-emerald-950/80 hover:bg-emerald-900 text-emerald-200 border border-emerald-800'
+                        : 'bg-[#0F2744]/80 hover:bg-[#15365E] text-[#DCE8F8] border border-[#1C3D63]'
                     }`}
                   >
                     {player.status === 'archived' ? (
@@ -235,7 +235,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               )}
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-emerald-300 hover:text-white hover:bg-emerald-800/80 transition-colors"
+                className="p-1.5 rounded-lg text-[#BFDBFE] hover:text-white hover:bg-[#0F2744]/80 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -251,7 +251,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               onClick={() => setActiveTab(t.id)}
               className={`px-3 py-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors flex items-center space-x-1.5 ${
                 activeTab === t.id
-                  ? 'border-emerald-700 text-emerald-900 bg-white'
+                  ? 'border-[#1D4E89] text-[#0F2744] bg-white'
                   : 'border-transparent text-gray-500 hover:text-gray-900'
               }`}
             >
@@ -272,14 +272,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             <div className="space-y-6">
               {/* Quick Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 bg-emerald-50/80 rounded-xl border border-emerald-100">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                <div className="p-3 bg-[#EEF4FB]/80 rounded-xl border border-[#C7D8EC]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F2744]">
                     Kehadiran Sesi
                   </span>
-                  <div className="text-xl font-black text-emerald-950 mt-1">
+                  <div className="text-xl font-black text-[#0F2744] mt-1">
                     {attStats.percentage}%
                   </div>
-                  <span className="text-[10px] text-emerald-700">
+                  <span className="text-[10px] text-[#1D4E89]">
                     {attStats.attended + attStats.late} dari {attStats.totalSessions} sesi
                   </span>
                 </div>
@@ -308,14 +308,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   </span>
                 </div>
 
-                <div className="p-3 bg-purple-50/80 rounded-xl border border-purple-100">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-800">
+                <div className="p-3 bg-[#EEF4FB]/80 rounded-xl border border-[#C7D8EC]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4E89]">
                     Target LTAD
                   </span>
-                  <div className="text-xl font-black text-purple-950 mt-1">
+                  <div className="text-xl font-black text-[#0F2744] mt-1">
                     {playerLtad.filter((g) => g.status === 'Tercapai').length} / {playerLtad.length}
                   </div>
-                  <span className="text-[10px] text-purple-700">
+                  <span className="text-[10px] text-[#1D4E89]">
                     Target tercapai
                   </span>
                 </div>
@@ -324,8 +324,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {/* Individual Target & Coach Notes */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-2 flex items-center gap-1.5">
-                    <Target className="w-4 h-4 text-emerald-700" />
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F2744] mb-2 flex items-center gap-1.5">
+                    <Target className="w-4 h-4 text-[#1D4E89]" />
                     Target Perkembangan Individual
                   </h4>
                   <p className="text-xs text-gray-700 leading-relaxed">
@@ -334,8 +334,8 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 </div>
 
                 <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-2 flex items-center gap-1.5">
-                    <Info className="w-4 h-4 text-emerald-700" />
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F2744] mb-2 flex items-center gap-1.5">
+                    <Info className="w-4 h-4 text-[#1D4E89]" />
                     Catatan Pelatih & Respon Anak
                   </h4>
                   <p className="text-xs text-gray-700 leading-relaxed">
@@ -347,7 +347,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {/* Data Orang Tua & Wali (Section 16: Protected Access) */}
               <div className="p-4 bg-white rounded-xl border border-gray-200">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3 flex items-center gap-1.5">
-                  <Shield className="w-4 h-4 text-emerald-700" />
+                  <Shield className="w-4 h-4 text-[#1D4E89]" />
                   Informasi Wali & Kontak (Akses Terbatas)
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -362,11 +362,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <div>
                     <span className="text-gray-400 block text-[11px]">Nomor Kontak:</span>
                     {canViewGuardianContact ? (
-                      <span className="font-bold text-emerald-700 flex items-center gap-1">
+                      <span className="font-bold text-[#1D4E89] flex items-center gap-1">
                         <Phone className="w-3 h-3" /> {player.guardianContact}
                       </span>
                     ) : (
-                      <span className="italic text-gray-400">Dirahasiakan (Hanya Admin / Head Coach)</span>
+                      <span className="italic text-gray-400">Dirahasiakan (Hanya Administrator)</span>
                     )}
                   </div>
                 </div>
@@ -429,9 +429,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           {activeTab === 'attendance' && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
-                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-                  <div className="text-lg font-black text-emerald-900">{attStats.attended}</div>
-                  <div className="text-[10px] text-emerald-800 font-semibold uppercase">Hadir</div>
+                <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC]">
+                  <div className="text-lg font-black text-[#0F2744]">{attStats.attended}</div>
+                  <div className="text-[10px] text-[#0F2744] font-semibold uppercase">Hadir</div>
                 </div>
                 <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
                   <div className="text-lg font-black text-amber-900">{attStats.late}</div>
@@ -441,9 +441,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <div className="text-lg font-black text-blue-900">{attStats.excused}</div>
                   <div className="text-[10px] text-blue-800 font-semibold uppercase">Izin</div>
                 </div>
-                <div className="p-3 bg-purple-50 rounded-xl border border-purple-200">
-                  <div className="text-lg font-black text-purple-900">{attStats.sick}</div>
-                  <div className="text-[10px] text-purple-800 font-semibold uppercase">Sakit</div>
+                <div className="p-3 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC]">
+                  <div className="text-lg font-black text-[#0F2744]">{attStats.sick}</div>
+                  <div className="text-[10px] text-[#475D78] font-semibold uppercase">Sakit</div>
                 </div>
                 <div className="p-3 bg-rose-50 rounded-xl border border-rose-200">
                   <div className="text-lg font-black text-rose-900">{attStats.absent}</div>
@@ -454,11 +454,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-semibold text-gray-700">Persentase Kehadiran Aktual</span>
-                  <span className="font-black text-emerald-800">{attStats.percentage}%</span>
+                  <span className="font-black text-[#0F2744]">{attStats.percentage}%</span>
                 </div>
                 <div className="w-full bg-gray-200 rounded-full h-2">
                   <div
-                    className="bg-emerald-600 h-2 rounded-full transition-all"
+                    className="bg-[#1D4E89] h-2 rounded-full transition-all"
                     style={{ width: `${attStats.percentage}%` }}
                   />
                 </div>
@@ -555,35 +555,35 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Dribbling</span>
-                          <span className="font-bold text-emerald-800">{e.dribblingScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.dribblingScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Passing</span>
-                          <span className="font-bold text-emerald-800">{e.passingScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.passingScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Kontrol & First Touch</span>
-                          <span className="font-bold text-emerald-800">{e.firstTouchScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.firstTouchScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Situasi 1v1</span>
-                          <span className="font-bold text-emerald-800">{e.oneVsOneScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.oneVsOneScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Orientasi Tubuh</span>
-                          <span className="font-bold text-emerald-800">{e.bodyOrientationScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.bodyOrientationScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Mencari Ruang</span>
-                          <span className="font-bold text-emerald-800">{e.spaceUtilizationScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.spaceUtilizationScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Keputusan Bermain</span>
-                          <span className="font-bold text-emerald-800">{e.decisionMakingScore || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.decisionMakingScore || 'Belum Dinilai'}</span>
                         </div>
                         <div className="p-2 bg-white rounded border border-gray-200">
                           <span className="text-[10px] text-gray-400 block">Pemahaman 7v7</span>
-                          <span className="font-bold text-emerald-800">{e.understanding7v7Score || 'Belum Dinilai'}</span>
+                          <span className="font-bold text-[#0F2744]">{e.understanding7v7Score || 'Belum Dinilai'}</span>
                         </div>
                       </div>
 
@@ -593,7 +593,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           <span className="text-gray-600">{e.observedEvidence}</span>
                         </div>
                         <div>
-                          <strong className="text-emerald-800">Kekuatan:</strong>{' '}
+                          <strong className="text-[#0F2744]">Kekuatan:</strong>{' '}
                           <span className="text-gray-600">{e.strengths}</span>
                         </div>
                         <div>
@@ -636,7 +636,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           )}
                         </div>
                         <div className="text-right">
-                          <span className="text-base font-black text-emerald-800">
+                          <span className="text-base font-black text-[#0F2744]">
                             {r.numericValue} {r.unit}
                           </span>
                         </div>
@@ -680,7 +680,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           <p className="text-gray-800 mt-0.5">{g.baseline}</p>
                         </div>
                         <div>
-                          <strong className="text-emerald-800">Target Individual:</strong>
+                          <strong className="text-[#0F2744]">Target Individual:</strong>
                           <p className="text-gray-800 mt-0.5">{g.target}</p>
                         </div>
                       </div>
@@ -735,27 +735,27 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                         <div className="p-2 bg-white rounded border">
                           <span className="text-[10px] text-gray-400 block">Teknik Under Pressure</span>
-                          <span className="font-bold text-emerald-800">{r.techUnderPressure}/4</span>
+                          <span className="font-bold text-[#0F2744]">{r.techUnderPressure}/4</span>
                         </div>
                         <div className="p-2 bg-white rounded border">
                           <span className="text-[10px] text-gray-400 block">Taktik Tim A</span>
-                          <span className="font-bold text-emerald-800">{r.tacticalPrinciplesTimA}/4</span>
+                          <span className="font-bold text-[#0F2744]">{r.tacticalPrinciplesTimA}/4</span>
                         </div>
                         <div className="p-2 bg-white rounded border">
                           <span className="text-[10px] text-gray-400 block">Pengambilan Keputusan</span>
-                          <span className="font-bold text-emerald-800">{r.decisionMaking}/4</span>
+                          <span className="font-bold text-[#0F2744]">{r.decisionMaking}/4</span>
                         </div>
                         <div className="p-2 bg-white rounded border">
                           <span className="text-[10px] text-gray-400 block">Sikap Belajar</span>
-                          <span className="font-bold text-emerald-800">{r.learningAttitude}/4</span>
+                          <span className="font-bold text-[#0F2744]">{r.learningAttitude}/4</span>
                         </div>
                       </div>
 
                       <div className="space-y-1.5 text-xs">
                         <p><strong className="text-gray-700">Bukti Observasi:</strong> {r.observedEvidence}</p>
-                        <p><strong className="text-emerald-800">Kekuatan:</strong> {r.playerStrengths}</p>
+                        <p><strong className="text-[#0F2744]">Kekuatan:</strong> {r.playerStrengths}</p>
                         <p><strong className="text-amber-800">Kebutuhan Lanjutan:</strong> {r.developmentNeeds}</p>
-                        <p className="bg-emerald-50/80 p-2 rounded text-emerald-950 font-medium">
+                        <p className="bg-[#EEF4FB]/80 p-2 rounded text-[#0F2744] font-medium">
                           <strong>Rencana Tindak Lanjut:</strong> {r.followUpPlan}
                         </p>
                       </div>

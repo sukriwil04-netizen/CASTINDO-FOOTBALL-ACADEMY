@@ -21,6 +21,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
 import { ParentInviteCode } from '../../types/database.ts';
 import { ConfirmModal } from '../../components/common/ConfirmModal.tsx';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 export const ParentManagementView: React.FC = () => {
   const { currentUser, usersList } = useAuth();
@@ -88,7 +89,7 @@ export const ParentManagementView: React.FC = () => {
       setSelectedPlayerForInvite('');
       showNotice('success', `Kode undangan untuk ${inv.playerName} berhasil dibuat: ${inv.code}`);
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal membuat kode undangan');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal membuat kode undangan'));
     } finally {
       setIsCreatingInvite(false);
     }
@@ -107,7 +108,7 @@ export const ParentManagementView: React.FC = () => {
       await approveParentLinkRequest(requestId, currentUser?.name || 'Admin');
       showNotice('success', 'Permintaan tautan orang tua berhasil disetujui.');
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal menyetujui tautan.');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal menyetujui tautan.'));
     }
   };
 
@@ -123,7 +124,7 @@ export const ParentManagementView: React.FC = () => {
       setRejectionReason('');
       showNotice('success', 'Permintaan tautan telah ditolak.');
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal menolak tautan.');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal menolak tautan.'));
     }
   };
 
@@ -133,7 +134,7 @@ export const ParentManagementView: React.FC = () => {
       await approveChildIdentityChangeRequest(requestId, currentUser?.name || 'Admin');
       showNotice('success', 'Perubahan identitas anak telah disetujui dan diperbarui di database utama.');
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal menyetujui perubahan.');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal menyetujui perubahan.'));
     }
   };
 
@@ -149,7 +150,7 @@ export const ParentManagementView: React.FC = () => {
       setIdentityRejectionNotes('');
       showNotice('success', 'Pengajuan perubahan identitas telah ditolak.');
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal menolak pengajuan.');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal menolak pengajuan.'));
     }
   };
 
@@ -163,7 +164,7 @@ export const ParentManagementView: React.FC = () => {
       showNotice('success', 'Akun orang tua berhasil dihubungkan langsung dengan pemain.');
       setDirectPlayerId('');
     } catch (err: any) {
-      showNotice('error', err.message || 'Gagal menghubungkan akun.');
+      showNotice('error', formatUserErrorMessage(err, 'Gagal menghubungkan akun.'));
     } finally {
       setIsDirectLinking(false);
     }
@@ -191,29 +192,29 @@ export const ParentManagementView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-emerald-950 text-white p-6 rounded-2xl border border-emerald-800 shadow-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0F2744] text-white p-6 rounded-2xl border border-[#1C3D63] shadow-md">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 bg-emerald-800 text-emerald-200 text-[10px] font-bold rounded-full uppercase tracking-wider">
+            <span className="px-2.5 py-0.5 bg-[#0F2744] text-[#DCE8F8] text-[10px] font-bold rounded-full uppercase tracking-wider">
               Panel Pengelola
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black tracking-wide">
             Portal & Manajemen Orang Tua / Wali Murid
           </h1>
-          <p className="text-xs text-emerald-300">
+          <p className="text-xs text-[#BFDBFE]">
             Kelola verifikasi akun wali, tautan anak, kode undangan, dan riwayat audit perubahan data.
           </p>
         </div>
 
         {/* Pending Alerts */}
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-900/60 rounded-xl border border-emerald-700/60 text-center">
-            <span className="text-[10px] text-emerald-300 font-bold block uppercase">Verifikasi Tautan</span>
+          <div className="p-3 bg-[#15365E]/60 rounded-xl border border-[#1D4E89]/60 text-center">
+            <span className="text-[10px] text-[#BFDBFE] font-bold block uppercase">Verifikasi Tautan</span>
             <span className="text-xl font-black text-white">{pendingLinkRequestsCount}</span>
           </div>
-          <div className="p-3 bg-emerald-900/60 rounded-xl border border-emerald-700/60 text-center">
-            <span className="text-[10px] text-emerald-300 font-bold block uppercase">Perubahan Identitas</span>
+          <div className="p-3 bg-[#15365E]/60 rounded-xl border border-[#1D4E89]/60 text-center">
+            <span className="text-[10px] text-[#BFDBFE] font-bold block uppercase">Perubahan Identitas</span>
             <span className="text-xl font-black text-amber-300">{pendingIdentityRequestsCount}</span>
           </div>
         </div>
@@ -224,12 +225,12 @@ export const ParentManagementView: React.FC = () => {
         <div
           className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs font-semibold shadow-xs ${
             notification.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              ? 'bg-[#EEF4FB] border-[#C7D8EC] text-[#0F2744]'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#1D4E89] shrink-0" />
           ) : (
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           )}
@@ -243,7 +244,7 @@ export const ParentManagementView: React.FC = () => {
           onClick={() => setActiveTab('links')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === 'links'
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-[#1D4E89] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
           }`}
         >
@@ -260,7 +261,7 @@ export const ParentManagementView: React.FC = () => {
           onClick={() => setActiveTab('identity')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === 'identity'
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-[#1D4E89] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
           }`}
         >
@@ -277,7 +278,7 @@ export const ParentManagementView: React.FC = () => {
           onClick={() => setActiveTab('invites')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === 'invites'
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-[#1D4E89] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
           }`}
         >
@@ -289,7 +290,7 @@ export const ParentManagementView: React.FC = () => {
           onClick={() => setActiveTab('parents')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === 'parents'
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-[#1D4E89] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
           }`}
         >
@@ -301,7 +302,7 @@ export const ParentManagementView: React.FC = () => {
           onClick={() => setActiveTab('audit')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
             activeTab === 'audit'
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-[#1D4E89] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
           }`}
         >
@@ -346,7 +347,7 @@ export const ParentManagementView: React.FC = () => {
                         </span>
                       )}
                       {req.status === 'approved' && (
-                        <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">
+                        <span className="px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] rounded-full font-bold text-[10px]">
                           Disetujui
                         </span>
                       )}
@@ -359,7 +360,7 @@ export const ParentManagementView: React.FC = () => {
                     <p className="text-gray-600">
                       Email: <span className="font-mono">{req.parentEmail}</span> • HP: <span>{req.parentPhone || '-'}</span>
                     </p>
-                    <p className="text-emerald-800 font-semibold">
+                    <p className="text-[#0F2744] font-semibold">
                       Ingin Terhubung dengan: <span className="text-gray-900 font-bold">{req.playerName}</span> ({req.playerId})
                     </p>
                     {req.inviteCodeUsed && (
@@ -377,7 +378,7 @@ export const ParentManagementView: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={() => handleApproveLink(req.id)}
-                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold flex items-center gap-1.5 transition-colors"
+                        className="px-3.5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg font-bold flex items-center gap-1.5 transition-colors"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Setujui</span>
@@ -474,7 +475,7 @@ export const ParentManagementView: React.FC = () => {
                         </span>
                       )}
                       {req.status === 'approved' && (
-                        <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">
+                        <span className="px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] rounded-full font-bold text-[10px]">
                           Disetujui
                         </span>
                       )}
@@ -486,12 +487,12 @@ export const ParentManagementView: React.FC = () => {
                     </div>
                     <div className="text-xs">
                       <span className="text-gray-500">Field: </span>
-                      <strong className="text-emerald-900 uppercase">{req.field}</strong>
+                      <strong className="text-[#0F2744] uppercase">{req.field}</strong>
                       <span className="mx-2 text-gray-400">|</span>
                       <span className="text-gray-500">Semula: </span>
                       <span className="line-through text-gray-600">{req.currentValue}</span>
-                      <span className="mx-1 text-emerald-600 font-bold">→ Nilai Baru:</span>
-                      <strong className="text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{req.proposedValue}</strong>
+                      <span className="mx-1 text-[#1D4E89] font-bold">→ Nilai Baru:</span>
+                      <strong className="text-[#0F2744] bg-[#EEF4FB] px-1.5 py-0.5 rounded">{req.proposedValue}</strong>
                     </div>
                     <p className="text-[11px] text-gray-600">
                       Alasan Wali ({req.parentName}): <span className="italic text-gray-800">"{req.reason}"</span>
@@ -502,7 +503,7 @@ export const ParentManagementView: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={() => handleApproveIdentity(req.id)}
-                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold flex items-center gap-1.5 transition-colors"
+                        className="px-3.5 py-2 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-lg font-bold flex items-center gap-1.5 transition-colors"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Setujui Perubahan</span>
@@ -571,7 +572,7 @@ export const ParentManagementView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
             <div className="border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-emerald-600" />
+                <KeyRound className="w-4 h-4 text-[#1D4E89]" />
                 <span>Buat Kode Undangan Akun Orang Tua Baru</span>
               </h3>
               <p className="text-xs text-gray-500">
@@ -585,7 +586,7 @@ export const ParentManagementView: React.FC = () => {
                 <select
                   value={selectedPlayerForInvite}
                   onChange={(e) => setSelectedPlayerForInvite(e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="">-- Pilih Pemain --</option>
                   {activePlayers.map((p) => (
@@ -600,7 +601,7 @@ export const ParentManagementView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!selectedPlayerForInvite || isCreatingInvite}
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="w-full py-2.5 px-4 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{isCreatingInvite ? 'Membuat...' : 'Buat Kode Undangan'}</span>
@@ -609,19 +610,19 @@ export const ParentManagementView: React.FC = () => {
             </form>
 
             {createdInvite && (
-              <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-300 flex items-center justify-between">
+              <div className="p-4 bg-[#EEF4FB] rounded-xl border border-[#C7D8EC] flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] font-bold text-emerald-800 uppercase block">
+                  <span className="text-[11px] font-bold text-[#0F2744] uppercase block">
                     Kode Undangan Baru untuk {createdInvite.playerName}:
                   </span>
-                  <code className="text-lg font-black text-emerald-950 font-mono tracking-wider">
+                  <code className="text-lg font-black text-[#0F2744] font-mono tracking-wider">
                     {createdInvite.code}
                   </code>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleCopyCode(createdInvite.code)}
-                  className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-500 transition-colors"
+                  className="px-3 py-1.5 bg-[#1D4E89] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-[#1D4E89] transition-colors"
                 >
                   {copiedCode === createdInvite.code ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedCode === createdInvite.code ? 'Tersalin' : 'Salin Kode'}</span>
@@ -653,7 +654,7 @@ export const ParentManagementView: React.FC = () => {
                   <tbody className="divide-y divide-gray-200 text-gray-800">
                     {parentInviteCodes.map((inv) => (
                       <tr key={inv.id} className="hover:bg-gray-50">
-                        <td className="py-2.5 px-3 font-mono font-bold text-emerald-800">
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#0F2744]">
                           {inv.code}
                         </td>
                         <td className="py-2.5 px-3">
@@ -665,7 +666,7 @@ export const ParentManagementView: React.FC = () => {
                               Sudah Dipakai
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">
+                            <span className="px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] rounded-full font-bold text-[10px]">
                               Aktif / Siap Pakai
                             </span>
                           )}
@@ -683,7 +684,7 @@ export const ParentManagementView: React.FC = () => {
                         <td className="py-2.5 px-3 text-right">
                           <button
                             onClick={() => handleCopyCode(inv.code)}
-                            className="p-1.5 text-gray-500 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-colors"
+                            className="p-1.5 text-gray-500 hover:text-[#1D4E89] hover:bg-[#EEF4FB] rounded transition-colors"
                             title="Salin Kode"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -706,7 +707,7 @@ export const ParentManagementView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
             <div className="border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Link className="w-4 h-4 text-emerald-600" />
+                <Link className="w-4 h-4 text-[#1D4E89]" />
                 <span>Hubungkan Langsung Akun Orang Tua dengan Pemain</span>
               </h3>
               <p className="text-xs text-gray-500">
@@ -720,7 +721,7 @@ export const ParentManagementView: React.FC = () => {
                 <select
                   value={directParentId}
                   onChange={(e) => setDirectParentId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="">-- Pilih Akun Wali --</option>
                   {parentUsers.map((parent) => (
@@ -736,7 +737,7 @@ export const ParentManagementView: React.FC = () => {
                 <select
                   value={directPlayerId}
                   onChange={(e) => setDirectPlayerId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden bg-white"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden bg-white"
                 >
                   <option value="">-- Pilih Pemain --</option>
                   {activePlayers.map((p) => (
@@ -751,7 +752,7 @@ export const ParentManagementView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!directParentId || !directPlayerId || isDirectLinking}
-                  className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="w-full py-2 px-3 bg-[#1D4E89] hover:bg-[#1D4E89] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Link className="w-3.5 h-3.5" />
                   <span>Hubungkan</span>
@@ -804,12 +805,12 @@ export const ParentManagementView: React.FC = () => {
                                 {linked.map((p) => (
                                   <span
                                     key={p.id}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-semibold text-[11px]"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#EEF4FB] text-[#0F2744] rounded font-semibold text-[11px]"
                                   >
                                     <span>{p.fullName}</span>
                                     <button
                                       onClick={() => handleDirectUnlink(parent.id, p.id)}
-                                      className="text-emerald-700 hover:text-rose-700 ml-1"
+                                      className="text-[#1D4E89] hover:text-rose-700 ml-1"
                                       title="Putus Tautan"
                                     >
                                       ×
@@ -827,7 +828,7 @@ export const ParentManagementView: React.FC = () => {
                                 setDirectParentId(parent.id);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-2.5 py-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded text-xs font-semibold"
+                              className="px-2.5 py-1 text-[#1D4E89] bg-[#EEF4FB] hover:bg-[#EEF4FB] rounded text-xs font-semibold"
                             >
                               + Hubungkan Anak
                             </button>
@@ -871,7 +872,7 @@ export const ParentManagementView: React.FC = () => {
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-emerald-800 uppercase text-[10px] bg-emerald-100 px-2 py-0.5 rounded">
+                      <span className="font-bold text-[#0F2744] uppercase text-[10px] bg-[#EEF4FB] px-2 py-0.5 rounded">
                         {log.action}
                       </span>
                       <strong className="text-gray-900">{log.fieldChanged}</strong>
@@ -884,7 +885,7 @@ export const ParentManagementView: React.FC = () => {
                     {(log.oldValue || log.newValue) && (
                       <div className="text-[11px] font-mono bg-white p-2 rounded border border-gray-200 text-gray-800">
                         <span className="text-gray-400">Semula:</span> {log.oldValue || '-'} →{' '}
-                        <span className="text-emerald-700">Baru:</span> {log.newValue || '-'}
+                        <span className="text-[#1D4E89]">Baru:</span> {log.newValue || '-'}
                       </div>
                     )}
                     {log.notes && (

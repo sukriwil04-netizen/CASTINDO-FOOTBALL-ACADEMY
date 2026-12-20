@@ -3,6 +3,7 @@ import { X, ClipboardList, Calendar, Clock, Save, Shield } from 'lucide-react';
 import { SessionStatus, TrainingFocus, TrainingSession } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { getWibNowParts, normalizeDateIso } from '../../utils/academyAnalytics.ts';
 
 interface SessionFormModalProps {
   sessionToEdit?: TrainingSession | null;
@@ -43,16 +44,29 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { teams, createSession, updateSession } = useData();
-  const { currentUser, logout } = useAuth();
+  const { teams, selectedTeamId, createSession, updateSession } = useData();
+  const { currentUser, isAdmin, isCoach, logout } = useAuth();
+
+  const coachAssignedTeamId =
+    !isAdmin && isCoach && currentUser?.assignedTeamId && currentUser.assignedTeamId !== 'all'
+      ? currentUser.assignedTeamId
+      : null;
+  const availableTeams = React.useMemo(() => {
+    if (!coachAssignedTeamId) return teams;
+    const filtered = teams.filter((t) => t.id === coachAssignedTeamId);
+    return filtered.length > 0 ? filtered : teams;
+  }, [teams, coachAssignedTeamId]);
 
   const isEditing = Boolean(sessionToEdit);
 
+  const defaultTeamId =
+    coachAssignedTeamId || (selectedTeamId && selectedTeamId !== 'all' ? selectedTeamId : 'all');
+
   const [date, setDate] = useState(
-    sessionToEdit?.date || new Date().toISOString().split('T')[0]
+    normalizeDateIso(sessionToEdit?.date) || getWibNowParts().dateIso
   );
   const [time, setTime] = useState(sessionToEdit?.time || '16:00 - 17:15');
-  const [teamId, setTeamId] = useState(sessionToEdit?.teamId || 'team-b');
+  const [teamId, setTeamId] = useState(sessionToEdit?.teamId || defaultTeamId);
   const [coachName, setCoachName] = useState(
     sessionToEdit?.coachName || currentUser?.name || 'Coach Wildan'
   );
@@ -74,11 +88,14 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   const [equipment, setEquipment] = useState(
     sessionToEdit?.equipment || 'Bola (15), Marker (30)'
   );
+  const [location, setLocation] = useState(
+    sessionToEdit?.location || 'Lapangan Utama Castindo'
+  );
   const [evaluationNotes, setEvaluationNotes] = useState(
     sessionToEdit?.evaluationNotes || ''
   );
   const [status, setStatus] = useState<SessionStatus>(
-    sessionToEdit?.status || 'completed'
+    sessionToEdit?.status || 'scheduled'
   );
 
   const [error, setError] = useState<string | null>(null);
@@ -87,10 +104,11 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   // Synchronize state when opening modal or changing sessionToEdit
   React.useEffect(() => {
     if (isOpen) {
+      const todayStr = getWibNowParts().dateIso;
       if (sessionToEdit) {
-        setDate(sessionToEdit.date || new Date().toISOString().split('T')[0]);
+        setDate(normalizeDateIso(sessionToEdit.date) || todayStr);
         setTime(sessionToEdit.time || '16:00 - 17:15');
-        setTeamId(sessionToEdit.teamId || 'team-b');
+        setTeamId(coachAssignedTeamId || sessionToEdit.teamId || defaultTeamId);
         setCoachName(sessionToEdit.coachName || currentUser?.name || 'Coach CFA');
         setFocus(sessionToEdit.focus || 'Dribbling');
         setObjective(sessionToEdit.objective || DEFAULT_OBJECTIVES[sessionToEdit.focus || 'Dribbling']);
@@ -98,13 +116,13 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         setPlannedDurationMinutes(sessionToEdit.plannedDurationMinutes || 75);
         setActualDurationMinutes(sessionToEdit.actualDurationMinutes || 75);
         setEquipment(sessionToEdit.equipment || 'Bola (15), Marker (30)');
+        setLocation(sessionToEdit.location || 'Lapangan Utama Castindo');
         setEvaluationNotes(sessionToEdit.evaluationNotes || '');
-        setStatus(sessionToEdit.status || 'completed');
+        setStatus(sessionToEdit.status || 'scheduled');
       } else {
-        const todayStr = new Date().toISOString().split('T')[0];
         setDate(todayStr);
         setTime('16:00 - 17:15');
-        setTeamId('team-b');
+        setTeamId(defaultTeamId);
         setCoachName(currentUser?.name || 'Coach CFA');
         setFocus('Dribbling');
         setObjective(DEFAULT_OBJECTIVES['Dribbling']);
@@ -112,12 +130,13 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         setPlannedDurationMinutes(75);
         setActualDurationMinutes(75);
         setEquipment('Bola (15), Marker (30)');
+        setLocation('Lapangan Utama Castindo');
         setEvaluationNotes('');
-        setStatus('completed');
+        setStatus('scheduled');
       }
       setError(null);
     }
-  }, [isOpen, sessionToEdit, currentUser]);
+  }, [isOpen, sessionToEdit, currentUser, coachAssignedTeamId, defaultTeamId]);
 
   if (!isOpen) return null;
 
@@ -164,9 +183,9 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
 
     try {
       const payload: Partial<TrainingSession> = {
-        date,
+        date: normalizeDateIso(date) || getWibNowParts().dateIso,
         time: time.trim() || '16:00 - 17:15',
-        teamId: teamId || 'team-b',
+        teamId: coachAssignedTeamId || teamId || 'all',
         coachName: finalCoach,
         focus,
         objective: finalObjective,
@@ -174,6 +193,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         plannedDurationMinutes: Number(plannedDurationMinutes) || 75,
         actualDurationMinutes: Number(actualDurationMinutes) || 75,
         equipment: equipment.trim() || 'Bola (15), Marker (30)',
+        location: location.trim() || 'Lapangan Utama Castindo',
         evaluationNotes: evaluationNotes.trim(),
         status,
       };
@@ -199,45 +219,45 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <ClipboardList className="w-5 h-5 text-emerald-400" />
+            <ClipboardList className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? `Edit Sesi: ${sessionToEdit?.id}` : 'Buat Sesi Latihan Baru'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 Format Pembinaan 7v7 • Frekuensi 3 Sesi Per Minggu
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800">
+          <button onClick={onClose} className="p-1 rounded-lg text-[#DCE8F8] hover:bg-[#0F2744]">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Template Quick Actions */}
         {!isEditing && (
-          <div className="px-6 py-2.5 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-emerald-900">Template Cepat 7v7:</span>
+          <div className="px-6 py-2.5 bg-[#EEF4FB]/70 border-b border-[#C7D8EC] flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-[#0F2744]">Template Cepat 7v7:</span>
             <button
               type="button"
               onClick={() => handleApplyPresetTemplate('dribble')}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded font-medium shadow-2xs"
+              className="px-2 py-1 bg-white hover:bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded font-medium shadow-2xs"
             >
               + Sesi Dribble & 1v1
             </button>
             <button
               type="button"
               onClick={() => handleApplyPresetTemplate('passing')}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded font-medium shadow-2xs"
+              className="px-2 py-1 bg-white hover:bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded font-medium shadow-2xs"
             >
               + Sesi Passing & Kontrol
             </button>
             <button
               type="button"
               onClick={() => handleApplyPresetTemplate('game7v7')}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded font-medium shadow-2xs"
+              className="px-2 py-1 bg-white hover:bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded font-medium shadow-2xs"
             >
               + Sesi Game 7v7
             </button>
@@ -272,7 +292,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -283,18 +303,22 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
                 placeholder="16:00 - 17:15"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block font-semibold text-gray-700 mb-1">Kelompok Tim</label>
               <select
-                value={teamId}
+                value={coachAssignedTeamId || teamId}
                 onChange={(e) => setTeamId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-semibold"
+                disabled={Boolean(coachAssignedTeamId)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold disabled:bg-gray-100 disabled:cursor-not-allowed"
               >
-                {teams.map((t) => (
+                {!coachAssignedTeamId && (
+                  <option value="all">Semua Kelompok Tim (Seluruh Akademi)</option>
+                )}
+                {availableTeams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -309,7 +333,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               <select
                 value={focus}
                 onChange={(e) => handleFocusChange(e.target.value as TrainingFocus)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-medium"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-medium"
               >
                 {FOCUS_OPTIONS.map((f) => (
                   <option key={f} value={f}>
@@ -326,7 +350,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
                 required
                 value={coachName}
                 onChange={(e) => setCoachName(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -339,7 +363,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               placeholder="Contoh: Mengembangkan kontrol bola dekat dan passing mendatar akurat di bawah tekanan 1v1..."
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -350,7 +374,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               placeholder="1. Pemanasan koordinasi (15m)... 2. Drill teknis berpasangan (25m)... 3. Game 7v7 bersyarat (30m)..."
               value={drillDescription}
               onChange={(e) => setDrillDescription(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-mono text-[11px]"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-mono text-[11px]"
             />
           </div>
 
@@ -363,7 +387,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
                 max="180"
                 value={plannedDurationMinutes}
                 onChange={(e) => setPlannedDurationMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -375,7 +399,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
                 max="180"
                 value={actualDurationMinutes}
                 onChange={(e) => setActualDurationMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -384,24 +408,37 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as SessionStatus)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
               >
-                <option value="completed">Selesai (Completed)</option>
                 <option value="scheduled">Terjadwal (Scheduled)</option>
+                <option value="completed">Selesai (Completed)</option>
                 <option value="cancelled">Dibatalkan (Cancelled)</option>
               </select>
             </div>
           </div>
 
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1">Peralatan Latihan (Bola & Marker)</label>
-            <input
-              type="text"
-              placeholder="Contoh: Bola (15), Marker (30)"
-              value={equipment}
-              onChange={(e) => setEquipment(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Lokasi / Lapangan Latihan</label>
+              <input
+                type="text"
+                placeholder="Contoh: Lapangan Utama Castindo"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Peralatan Latihan (Bola & Marker)</label>
+              <input
+                type="text"
+                placeholder="Contoh: Bola (15), Marker (30)"
+                value={equipment}
+                onChange={(e) => setEquipment(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+              />
+            </div>
           </div>
 
           <div>
@@ -411,7 +448,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               placeholder="Contoh: Anak-anak sangat antusias. Transisi bertahan perlu diperkuat di sesi berikutnya..."
               value={evaluationNotes}
               onChange={(e) => setEvaluationNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -426,7 +463,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 text-white rounded-lg font-bold hover:bg-emerald-800 shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#1D4E89] text-white rounded-lg font-bold hover:bg-[#0F2744] shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Sesi Latihan'}</span>

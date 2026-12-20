@@ -131,8 +131,8 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
       {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
-            <TrendingUp className="w-4 h-4 text-emerald-700" />
+          <div className="w-8 h-8 rounded-xl bg-[#EEF4FB] text-[#0F2744] flex items-center justify-center font-bold">
+            <TrendingUp className="w-4 h-4 text-[#1D4E89]" />
           </div>
           <div>
             <h4 className="text-xs sm:text-sm font-black text-gray-900 tracking-tight">
@@ -145,7 +145,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
         </div>
 
         {/* View mode indicator for print */}
-        <div className="hidden print:inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-900 border border-emerald-300 rounded-lg text-[10px] font-bold">
+        <div className="hidden print:inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded-lg text-[10px] font-bold">
           <span>Mode Tampilan:</span>
           <span className="font-mono">
             {viewMode === 'both' ? 'Kedua Grafik (Beban AU & RPE)' : viewMode === 'load-only' ? 'Hanya Beban (AU)' : 'Hanya RPE (1–10)'}
@@ -158,7 +158,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             <button
               onClick={() => handleModeChange('both')}
               className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                viewMode === 'both' ? 'bg-white text-emerald-900 shadow-xs' : 'hover:text-gray-900'
+                viewMode === 'both' ? 'bg-white text-[#0F2744] shadow-xs' : 'hover:text-gray-900'
               }`}
             >
               Kedua Grafik (Dual Line)
@@ -166,7 +166,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             <button
               onClick={() => handleModeChange('load-only')}
               className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                viewMode === 'load-only' ? 'bg-white text-emerald-900 shadow-xs' : 'hover:text-gray-900'
+                viewMode === 'load-only' ? 'bg-white text-[#0F2744] shadow-xs' : 'hover:text-gray-900'
               }`}
             >
               Hanya Load (AU)
@@ -174,7 +174,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             <button
               onClick={() => handleModeChange('rpe-only')}
               className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                viewMode === 'rpe-only' ? 'bg-white text-indigo-900 shadow-xs' : 'hover:text-gray-900'
+                viewMode === 'rpe-only' ? 'bg-white text-[#1D4E89] shadow-xs' : 'hover:text-gray-900'
               }`}
             >
               Hanya RPE (1–10)
@@ -187,29 +187,29 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold">
           {(viewMode === 'both' || viewMode === 'load-only') && (
-            <span className="flex items-center gap-1.5 text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
-              <span className="w-3 h-1 bg-emerald-600 rounded-full" />
+            <span className="flex items-center gap-1.5 text-[#0F2744] bg-[#EEF4FB] border border-[#C7D8EC] px-2.5 py-1 rounded-md">
+              <span className="w-3 h-1 bg-[#0F2744] rounded-full" />
               <span>Beban Latihan (AU) • Sumbu Kiri</span>
             </span>
           )}
 
           {(viewMode === 'both' || viewMode === 'rpe-only') && (
-            <span className="flex items-center gap-1.5 text-indigo-800 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-md">
-              <span className="w-3 h-1 bg-indigo-600 rounded-full" />
+            <span className="flex items-center gap-1.5 text-[#1D4E89] bg-[#EEF4FB] border border-[#C7D8EC] px-2.5 py-1 rounded-md">
+              <span className="w-3 h-1 bg-[#5A9AD4] rounded-full" />
               <span>Respons Kelelahan (RPE 1–10) • Sumbu Kanan</span>
             </span>
           )}
 
           <span className="flex items-center gap-1.5 text-gray-600 bg-gray-50 border border-gray-200 px-2 py-1 rounded-md">
-            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600/20 border border-emerald-600/40" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#1D4E89]/20 border border-[#1D4E89]/40" />
             <span>Zona Optimal (200–500 AU)</span>
           </span>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           <span className="text-gray-500">
-            Rata-rata: <strong className="text-emerald-800 font-mono">{avgLoad} AU</strong> · RPE:{' '}
-            <strong className="text-indigo-800 font-mono">{avgRpe}/10</strong>
+            Rata-rata: <strong className="text-[#0F2744] font-mono">{avgLoad} AU</strong> · RPE:{' '}
+            <strong className="text-[#1D4E89] font-mono">{avgRpe}/10</strong>
           </span>
         </div>
       </div>
@@ -222,12 +222,12 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
         >
           <defs>
             <linearGradient id="dualLoadGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#059669" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="#0F2744" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#1D4E89" stopOpacity="0.0" />
             </linearGradient>
             <linearGradient id="dualRpeGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#6366f1" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="#3B74B5" stopOpacity="0.20" />
+              <stop offset="100%" stopColor="#5A9AD4" stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
@@ -237,7 +237,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             y={optTop}
             width={plotW}
             height={optHeight}
-            fill="#10b981"
+            fill="#1D4E89"
             fillOpacity="0.07"
             rx="4"
           />
@@ -246,7 +246,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             y={optTop + 14}
             fontSize="8.5"
             fontWeight="bold"
-            fill="#059669"
+            fill="#1D4E89"
             textAnchor="end"
           >
             Zona Performa Optimal (200–500 AU)
@@ -280,7 +280,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
                   y={gy + 3.5}
                   fontSize="8.5"
                   fontWeight={grid.isBaseline ? 'bold' : '500'}
-                  fill={grid.isBaseline ? '#047857' : '#059669'}
+                  fill={grid.isBaseline ? '#0F2744' : '#1D4E89'}
                   textAnchor="end"
                 >
                   {grid.label}
@@ -305,7 +305,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
                   y={ry + 3.5}
                   fontSize="8"
                   fontWeight="600"
-                  fill="#4338ca"
+                  fill="#3B74B5"
                   textAnchor="start"
                 >
                   RPE {rGrid.label}
@@ -331,7 +331,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             y={padTop - 12}
             fontSize="8.5"
             fontWeight="bold"
-            fill="#047857"
+            fill="#0F2744"
             textAnchor="end"
           >
             ▲ Beban (AU)
@@ -341,13 +341,13 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             y={padTop - 12}
             fontSize="8.5"
             fontWeight="bold"
-            fill="#4338ca"
+            fill="#3B74B5"
             textAnchor="start"
           >
             ▲ Skala RPE (1–10)
           </text>
 
-          {/* 1. TRAINING LOAD LINE & AREA (GREEN) */}
+          {/* 1. TRAINING LOAD LINE & AREA (DEEP NAVY) */}
           {(viewMode === 'both' || viewMode === 'load-only') && (
             <>
               {points.length > 1 && <path d={loadAreaD} fill="url(#dualLoadGrad)" />}
@@ -355,7 +355,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
               <path
                 d={loadPathD}
                 fill="none"
-                stroke="#059669"
+                stroke="#0F2744"
                 strokeWidth="3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -363,7 +363,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
             </>
           )}
 
-          {/* 2. RPE LINE & AREA (INDIGO) */}
+          {/* 2. RPE LINE & AREA (STEEL BLUE) */}
           {(viewMode === 'both' || viewMode === 'rpe-only') && (
             <>
               {points.length > 1 && viewMode === 'rpe-only' && (
@@ -373,7 +373,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
               <path
                 d={rpePathD}
                 fill="none"
-                stroke="#4f46e5"
+                stroke="#3B74B5"
                 strokeWidth="2.5"
                 strokeDasharray={viewMode === 'both' ? '6 3' : 'none'}
                 strokeLinecap="round"
@@ -386,7 +386,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
           {points.map((pt, pIdx) => {
             const isHighLoad = pt.load > 500;
             const isLowLoad = pt.load < 200;
-            const loadPointColor = isHighLoad ? '#e11d48' : isLowLoad ? '#d97706' : '#059669';
+            const loadPointColor = isHighLoad ? '#e11d48' : isLowLoad ? '#d97706' : '#0F2744';
             const rpeInfo = pt.rpe ? RPE_DESCRIPTIONS[pt.rpe] : null;
 
             return (
@@ -448,7 +448,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
                       cx={pt.x}
                       cy={pt.yRpe}
                       r="4.5"
-                      fill="#4f46e5"
+                      fill="#3B74B5"
                       stroke="#ffffff"
                       strokeWidth="2"
                     />
@@ -460,7 +460,7 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
                       width="34"
                       height="14"
                       rx="3"
-                      fill="#4f46e5"
+                      fill="#3B74B5"
                       stroke="#ffffff"
                       strokeWidth="1"
                     />
@@ -507,12 +507,12 @@ export const TrainingLoadRpeDualLineChart: React.FC<TrainingLoadRpeDualLineChart
       {/* Explanatory Sports Science Footer Note */}
       <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-gray-600">
         <div className="flex items-center gap-1.5">
-          <Info className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+          <Info className="w-3.5 h-3.5 text-[#1D4E89] shrink-0" />
           <span>
             <strong>Interpretasi Pelatih:</strong> Jika garis RPE meningkat drastis sementara menit latihan konstan, atlet mungkin mengalami akumulasi kelelahan atau dehidrasi.
           </span>
         </div>
-        <span className="font-semibold text-emerald-800 shrink-0">
+        <span className="font-semibold text-[#0F2744] shrink-0">
           Formula Foster: Durasi (Menit) × RPE = Beban (AU)
         </span>
       </div>

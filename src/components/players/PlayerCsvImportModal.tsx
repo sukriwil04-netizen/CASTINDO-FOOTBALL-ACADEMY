@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, Upload, FileSpreadsheet, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Player } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
+import { validateBirthDate } from '../../utils/formatters.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface PlayerCsvImportModalProps {
   isOpen: boolean;
@@ -58,8 +60,9 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
         parseErrors.push(`Baris ${i + 1}: Nama lengkap kosong.`);
         continue;
       }
-      if (!birthDate || isNaN(new Date(birthDate).getTime())) {
-        parseErrors.push(`Baris ${i + 1}: Format tanggal lahir tidak valid (gunakan YYYY-MM-DD).`);
+      const birthCheck = validateBirthDate(birthDate);
+      if (!birthCheck.valid) {
+        parseErrors.push(`Baris ${i + 1}: ${birthCheck.reason || 'Format tanggal lahir tidak valid (gunakan YYYY-MM-DD).'}`);
         continue;
       }
 
@@ -92,7 +95,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
         onClose();
       }, 1400);
     } catch (err: any) {
-      setErrors([err.message || 'Gagal menyimpan data pemain CSV']);
+      setErrors([formatUserErrorMessage(err, 'Gagal menyimpan data pemain CSV')]);
     } finally {
       setIsImporting(false);
     }
@@ -101,12 +104,12 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-6">
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+            <FileSpreadsheet className="w-5 h-5 text-[#93C5FD]" />
             <h3 className="font-bold text-sm">Impor Data Pemain via CSV</h3>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-emerald-800 text-emerald-200">
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-[#0F2744] text-[#DCE8F8]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -118,7 +121,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
               <button
                 type="button"
                 onClick={() => handleParse(sampleCsv)}
-                className="text-emerald-700 font-bold hover:underline text-[11px]"
+                className="text-[#1D4E89] font-bold hover:underline text-[11px]"
               >
                 Gunakan Contoh Format
               </button>
@@ -128,7 +131,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
               value={csvText}
               onChange={(e) => handleParse(e.target.value)}
               placeholder="Nama Lengkap,Nama Panggilan,Tanggal Lahir,Posisi Utama,Kaki Dominan,Nama Wali,Kontak Wali..."
-              className="w-full p-3 font-mono text-[11px] border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+              className="w-full p-3 font-mono text-[11px] border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
             />
           </div>
 
@@ -148,8 +151,8 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
           {parsedRows.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between font-bold text-gray-700">
-                <span className="flex items-center gap-1.5 text-emerald-800">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Pratinjau Terverifikasi ({parsedRows.length} Pemain):
+                <span className="flex items-center gap-1.5 text-[#0F2744]">
+                  <CheckCircle2 className="w-4 h-4 text-[#1D4E89]" /> Pratinjau Terverifikasi ({parsedRows.length} Pemain):
                 </span>
               </div>
               <div className="border border-gray-200 rounded-lg max-h-48 overflow-y-auto divide-y divide-gray-100">
@@ -159,7 +162,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
                       <strong className="text-gray-900">{p.fullName}</strong>
                       <span className="text-gray-500 ml-2">({p.primaryPosition} • Lahir {p.birthDate})</span>
                     </div>
-                    <span className="text-emerald-700 font-semibold">{p.dominantFoot}</span>
+                    <span className="text-[#1D4E89] font-semibold">{p.dominantFoot}</span>
                   </div>
                 ))}
               </div>
@@ -167,7 +170,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
           )}
 
           {successCount !== null && (
-            <div className="p-3 bg-emerald-100 text-emerald-900 font-bold rounded-lg text-center">
+            <div className="p-3 bg-[#EEF4FB] text-[#0F2744] font-bold rounded-lg text-center">
               Berhasil mengimpor {successCount} pemain ke database!
             </div>
           )}
@@ -182,7 +185,7 @@ Farel Andika,Farel,2016-10-09,Bek Tengah,Kanan,Andika Pratama,0857-1122-3344`;
             <button
               onClick={handleApply}
               disabled={parsedRows.length === 0 || isImporting}
-              className="px-4 py-2 text-xs font-bold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-50 shadow-xs"
+              className="px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] rounded-lg hover:bg-[#0F2744] disabled:opacity-50 shadow-xs"
             >
               {isImporting ? 'Menyimpan...' : `Simpan ${parsedRows.length} Pemain`}
             </button>

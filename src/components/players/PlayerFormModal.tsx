@@ -13,6 +13,7 @@ import {
   Trash2,
   Link as LinkIcon,
   Sparkles,
+  Crop,
 } from 'lucide-react';
 import { DominantFoot, Player } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
@@ -21,8 +22,12 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_LABEL,
   formatFileSize,
-  processAndCompressImage,
+  readFileAsDataUrl,
+  validateCustomImageUrl,
 } from '../../utils/imageUtils.ts';
+import { validateBirthDate } from '../../utils/formatters.ts';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import { PhotoCropModal } from '../common/PhotoCropModal.tsx';
 
 interface PlayerFormModalProps {
   playerToEdit?: Player | null;
@@ -100,6 +105,9 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
   const [uploadSuccessInfo, setUploadSuccessInfo] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [customUrl, setCustomUrl] = useState('');
+  const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
+  const [cropOriginalSize, setCropOriginalSize] = useState<number | undefined>(undefined);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -113,18 +121,12 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
     setIsCompressingPhoto(true);
 
     try {
-      const result = await processAndCompressImage(file, {
-        maxWidth: 1000,
-        maxHeight: 1000,
-        quality: 0.85,
-        maxSizeBytes: MAX_PHOTO_SIZE_BYTES, // 10MB
-      });
-      setPhotoUrl(result.dataUrl);
-      setUploadSuccessInfo(
-        `Foto berhasil dimuat & dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)})`
-      );
+      const rawDataUrl = await readFileAsDataUrl(file, MAX_PHOTO_SIZE_BYTES);
+      setCropSourceUrl(rawDataUrl);
+      setCropOriginalSize(file.size);
+      setIsCropModalOpen(true);
     } catch (err: any) {
-      setError(err.message || 'Gagal memproses file foto.');
+      setError(formatUserErrorMessage(err, 'Gagal memproses file foto.'));
     } finally {
       setIsCompressingPhoto(false);
       e.target.value = '';
@@ -207,6 +209,16 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
       setError('Tanggal lahir wajib diisi.');
       return;
     }
+    const birthCheck = validateBirthDate(birthDate);
+    if (!birthCheck.valid) {
+      setError(birthCheck.reason || 'Tanggal lahir tidak valid.');
+      return;
+    }
+    const photoCheck = validateCustomImageUrl(photoUrl);
+    if (!photoCheck.valid) {
+      setError(photoCheck.reason || 'URL atau data foto profil tidak valid.');
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
@@ -225,7 +237,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
         guardianName: guardianName.trim() || 'Orang Tua / Wali',
         guardianContact: guardianContact.trim() || '-',
         guardianRelation,
-        photoUrl: photoUrl.trim() ? photoUrl.trim() : '',
+        photoUrl: photoCheck.normalized,
         address: address.trim() || undefined,
         school: school.trim() || undefined,
         schoolGrade: schoolGrade.trim() || undefined,
@@ -250,7 +262,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
       if (onSaved) onSaved(result);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Gagal menyimpan data pemain');
+      setError(formatUserErrorMessage(err, 'Gagal menyimpan data pemain'));
     } finally {
       setIsSubmitting(false);
     }
@@ -260,14 +272,14 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden my-8">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#15365E] text-white flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <Shield className="w-5 h-5 text-emerald-400" />
+            <Shield className="w-5 h-5 text-[#93C5FD]" />
             <div>
               <h2 className="text-base font-bold">
                 {isEditing ? `Edit Pemain: ${playerToEdit?.fullName}` : 'Tambah Pemain Baru'}
               </h2>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-[#DCE8F8]">
                 {isEditing
                   ? `Player ID: ${playerToEdit?.id} (Permanen)`
                   : 'Player ID unik (CFA-YYYY-XXX) akan dibuat otomatis'}
@@ -276,7 +288,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-emerald-300 hover:text-white hover:bg-emerald-800 transition-colors"
+            className="p-1 rounded-lg text-[#BFDBFE] hover:text-white hover:bg-[#0F2744] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -292,7 +304,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
 
           {/* Section 1: Profil Dasar & Foto */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900 border-b border-gray-100 pb-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F2744] border-b border-gray-100 pb-1">
               1. Identitas Pemain Usia Dini & Foto Profil
             </h3>
 
@@ -304,7 +316,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                     <img
                       src={photoUrl}
                       alt="Foto Profil"
-                      className="w-20 h-20 rounded-2xl object-cover border-2 border-emerald-500 shadow-xs bg-white"
+                      className="w-20 h-20 rounded-2xl object-cover border-2 border-[#2B6CB0] shadow-xs bg-white"
                     />
                   ) : (
                     <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-300 bg-gray-100 flex flex-col items-center justify-center text-gray-400 shadow-2xs">
@@ -314,7 +326,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   )}
                   {isCompressingPhoto && (
                     <div className="absolute inset-0 bg-black/60 rounded-2xl flex flex-col items-center justify-center text-white text-[10px] font-bold">
-                      <Loader2 className="w-5 h-5 animate-spin mb-1 text-emerald-400" />
+                      <Loader2 className="w-5 h-5 animate-spin mb-1 text-[#93C5FD]" />
                       <span>Optimasi...</span>
                     </div>
                   )}
@@ -323,10 +335,10 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                     <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
-                      <Camera className="w-3.5 h-3.5 text-emerald-700" />
+                      <Camera className="w-3.5 h-3.5 text-[#1D4E89]" />
                       Foto Profil Pemain
                     </span>
-                    <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold bg-[#EEF4FB] text-[#0F2744] px-2 py-0.5 rounded-full">
                       Maks. {MAX_PHOTO_SIZE_LABEL} (Auto-Compress)
                     </span>
                   </div>
@@ -357,7 +369,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                       type="button"
                       disabled={isCompressingPhoto}
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+                      className="px-3 py-1.5 bg-[#1D4E89] hover:bg-[#0F2744] active:bg-[#15365E] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Pilih Foto ({MAX_PHOTO_SIZE_LABEL})</span>
@@ -383,24 +395,38 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                     </button>
 
                     {photoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhotoUrl('');
-                          setUploadSuccessInfo('Foto profil dikosongkan.');
-                        }}
-                        className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus Foto</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCropSourceUrl(photoUrl);
+                            setCropOriginalSize(undefined);
+                            setIsCropModalOpen(true);
+                          }}
+                          className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          <span>Crop &amp; Posisi</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPhotoUrl('');
+                            setUploadSuccessInfo('Foto profil dikosongkan.');
+                          }}
+                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Hapus Foto</span>
+                        </button>
+                      </>
                     )}
                   </div>
 
                   {/* Feedback Message */}
                   {uploadSuccessInfo && (
-                    <div className="mt-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1.5 animate-in fade-in">
-                      <CheckCircle className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    <div className="mt-2 text-[11px] text-[#1D4E89] bg-[#EEF4FB] border border-[#C7D8EC] px-2.5 py-1 rounded-lg flex items-center gap-1.5 animate-in fade-in">
+                      <CheckCircle className="w-3.5 h-3.5 shrink-0 text-[#1D4E89]" />
                       <span>{uploadSuccessInfo}</span>
                     </div>
                   )}
@@ -413,19 +439,24 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                         placeholder="Tempel link URL foto (https://...)"
                         value={customUrl}
                         onChange={(e) => setCustomUrl(e.target.value)}
-                        className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                        className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                       />
                       <button
                         type="button"
                         onClick={() => {
-                          if (customUrl.trim()) {
-                            setPhotoUrl(customUrl.trim());
-                            setUploadSuccessInfo('URL foto berhasil diterapkan.');
-                            setShowUrlInput(false);
-                            setCustomUrl('');
+                          if (!customUrl.trim()) return;
+                          const check = validateCustomImageUrl(customUrl);
+                          if (!check.valid) {
+                            setError(check.reason || 'URL foto tidak valid.');
+                            return;
                           }
+                          setError(null);
+                          setPhotoUrl(check.normalized);
+                          setUploadSuccessInfo('URL foto berhasil diterapkan.');
+                          setShowUrlInput(false);
+                          setCustomUrl('');
                         }}
-                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-colors"
+                        className="px-3 py-1.5 bg-[#1D4E89] hover:bg-[#0F2744] text-white rounded-lg text-xs font-bold transition-colors"
                       >
                         Terapkan
                       </button>
@@ -446,7 +477,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   placeholder="Contoh: Muhammad Alif Ramadhan"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -459,7 +490,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   placeholder="Contoh: Alif"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
             </div>
@@ -474,7 +505,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   required
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -498,7 +529,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   type="date"
                   value={joinDate}
                   onChange={(e) => setJoinDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
             </div>
@@ -506,7 +537,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
 
           {/* Section 2: Kelompok Tim & Posisi 7v7 */}
           <div className="space-y-3 pt-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900 border-b border-gray-100 pb-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F2744] border-b border-gray-100 pb-1">
               2. Kelompok Tim & Karakteristik Sepak Bola
             </h3>
 
@@ -518,7 +549,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <select
                   value={teamId}
                   onChange={(e) => setTeamId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-medium"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-medium"
                 >
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -535,7 +566,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <select
                   value={dominantFoot}
                   onChange={(e) => setDominantFoot(e.target.value as DominantFoot)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-medium"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-medium"
                 >
                   <option value="Kanan">Kanan</option>
                   <option value="Kiri">Kiri</option>
@@ -556,7 +587,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   placeholder="Contoh: 10"
                   value={jerseyNumber}
                   onChange={(e) => setJerseyNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden font-bold"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold"
                 />
               </div>
 
@@ -567,7 +598,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <select
                   value={primaryPosition}
                   onChange={(e) => setPrimaryPosition(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
                   {POSITIONS.map((pos) => (
                     <option key={pos} value={pos}>
@@ -584,7 +615,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <select
                   value={secondaryPosition}
                   onChange={(e) => setSecondaryPosition(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
                   <option value="">-- Tidak ada --</option>
                   {POSITIONS.map((pos) => (
@@ -600,7 +631,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
           {/* Section 3: Wali & Kontak (Protected Access) */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between border-b border-gray-100 pb-1">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F2744]">
                 3. Data Orang Tua / Wali
               </h3>
               {!canViewGuardianContact && (
@@ -620,7 +651,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   placeholder="Contoh: Bapak Bambang"
                   value={guardianName}
                   onChange={(e) => setGuardianName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 />
               </div>
 
@@ -631,7 +662,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 <select
                   value={guardianRelation}
                   onChange={(e) => setGuardianRelation(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
                   <option value="Ayah">Ayah</option>
                   <option value="Ibu">Ibu</option>
@@ -649,7 +680,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                   disabled={!canViewGuardianContact}
                   value={guardianContact}
                   onChange={(e) => setGuardianContact(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden disabled:bg-gray-100"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden disabled:bg-gray-100"
                 />
               </div>
             </div>
@@ -657,7 +688,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
 
           {/* Section 4: Target Perkembangan & Catatan Pelatih */}
           <div className="space-y-3 pt-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900 border-b border-gray-100 pb-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F2744] border-b border-gray-100 pb-1">
               4. Target & Catatan Observasi Pelatih
             </h3>
 
@@ -670,7 +701,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 placeholder="Contoh: Belajar scanning sebelum menerima bola dan passing mendatar kaki kiri..."
                 value={individualTarget}
                 onChange={(e) => setIndividualTarget(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
 
@@ -683,7 +714,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                 placeholder="Contoh: Semangat tinggi, cepat berteman, perlu apresiasi positif saat mencoba teknik baru..."
                 value={coachNotes}
                 onChange={(e) => setCoachNotes(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
               />
             </div>
           </div>
@@ -700,7 +731,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors shadow-xs disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#0F2744] rounded-lg transition-colors shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Data Pemain'}</span>
@@ -708,6 +739,26 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
           </div>
         </form>
       </div>
+
+      <PhotoCropModal
+        isOpen={isCropModalOpen}
+        sourceUrl={cropSourceUrl}
+        title="Crop & Atur Posisi Foto Pemain"
+        aspectRatio={1}
+        maxWidth={900}
+        maxHeight={900}
+        originalSize={cropOriginalSize}
+        onApply={(result) => {
+          setPhotoUrl(result.dataUrl);
+          setUploadSuccessInfo(
+            `Foto berhasil dicrop & dioptimalkan (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)})`
+          );
+        }}
+        onClose={() => {
+          setIsCropModalOpen(false);
+          setCropSourceUrl(null);
+        }}
+      />
     </div>
   );
 };

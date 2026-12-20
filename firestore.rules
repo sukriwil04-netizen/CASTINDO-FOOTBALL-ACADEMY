@@ -1,0 +1,1410 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'sukriwil04@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStaff() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+      );
+    }
+
+    function isHeadCoachOrAdmin() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach'
+      );
+    }
+
+    function isStaffMember() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function staffHasTeamAccess(teamId) {
+      return isStaffMember() && (
+        !('assignedTeamId' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == '' ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == 'all' ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == teamId
+      );
+    }
+
+    function isStaffForTeam(teamId) {
+      return isAdmin() || staffHasTeamAccess(teamId);
+    }
+
+    function isHeadCoachOrAdminForTeam(teamId) {
+      return isAdmin() || (
+        staffHasTeamAccess(teamId) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach'
+      );
+    }
+
+    function isStaffForPlayer(playerId) {
+      return isAdmin() || (
+        isStaffMember() &&
+        isValidId(playerId) &&
+        exists(/databases/$(database)/documents/players/$(playerId)) &&
+        staffHasTeamAccess(get(/databases/$(database)/documents/players/$(playerId)).data.teamId)
+      );
+    }
+
+    function isHeadCoachOrAdminForPlayer(playerId) {
+      return isAdmin() || (
+        isStaffMember() &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach' &&
+        isValidId(playerId) &&
+        exists(/databases/$(database)/documents/players/$(playerId)) &&
+        staffHasTeamAccess(get(/databases/$(database)/documents/players/$(playerId)).data.teamId)
+      );
+    }
+
+    function isGuardianOf(data) {
+      return isVerifiedUser() && (
+        ('parentId' in data && data.parentId == request.auth.uid) ||
+        ('guardianIds' in data && data.guardianIds is list && request.auth.uid in data.guardianIds)
+      );
+    }
+
+    function isGuardianOfPlayer(playerId) {
+      return isVerifiedUser() &&
+        isValidId(playerId) &&
+        exists(/databases/$(database)/documents/players/$(playerId)) &&
+        isGuardianOf(get(/databases/$(database)/documents/players/$(playerId)).data);
+    }
+
+    function isValidGuardianRpePayload(data) {
+      return data.rpe is number &&
+        data.rpe >= 0 &&
+        data.rpe <= 10 &&
+        data.rpeSubmittedByRole == 'parent' &&
+        (!('rpeStatus' in data) || data.rpeStatus == 'submitted') &&
+        data.recordedAt == request.time &&
+        (!('submittedAt' in data) || data.submittedAt == request.time) &&
+        (!('originalRpe' in data) || data.originalRpe == data.rpe) &&
+        (!('originalDurationMinutes' in data) || data.originalDurationMinutes == data.actualDurationMinutes) &&
+        (!('originalSubmittedByRole' in data) || data.originalSubmittedByRole == 'parent') &&
+        (!('originalSubmittedAt' in data) || data.originalSubmittedAt == request.time) &&
+        (!('trainingLoad' in data) || data.trainingLoad == null || data.trainingLoad == data.actualDurationMinutes * data.rpe);
+    }
+
+    function isValidGuardianIds(data) {
+      return !('guardianIds' in data) || (
+        data.guardianIds is list &&
+        data.guardianIds.size() <= 6 &&
+        (data.guardianIds.size() == 0 || data.guardianIds[0] is string)
+      );
+    }
+
+    function hasMatchingStaffInvite(inviteId, expectedRole) {
+      return isVerifiedUser() &&
+        isValidId(inviteId) &&
+        exists(/databases/$(database)/documents/staffInvites/$(inviteId)) &&
+        get(/databases/$(database)/documents/staffInvites/$(inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/staffInvites/$(inviteId)).data.role == expectedRole;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalScore1to4(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is number && data[key] >= 1 && data[key] <= 4);
+    }
+
+    function isValidScore1to4(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 1 && data[key] <= 4);
+    }
+
+    // =========================================================
+    // VALIDATION HELPERS (BLUEPRINTS)
+    // =========================================================
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 160) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidStaffMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'assignedTeamId', 'staffInviteId', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 160) &&
+        data.role in ['head_coach', 'assistant_coach'] &&
+        isOptionalString(data, 'assignedTeamId', 64) &&
+        isOptionalString(data, 'staffInviteId', 128) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'name', 'role', 'assignedTeamId', 'createdByUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.email, 160) &&
+        isNonEmptyString(data.name, 120) &&
+        data.role in ['admin', 'head_coach', 'assistant_coach'] &&
+        isOptionalString(data, 'assignedTeamId', 64) &&
+        isOptionalString(data, 'createdByUid', 128) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'email', 'role', 'requestedRole', 'staffInviteId', 'status',
+          'phone', 'relationship', 'assignedTeamId', 'avatarUrl',
+          'linkedPlayerIds', 'approvedAt', 'approvedBy', 'rejectionReason',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.name, 120) &&
+        isNonEmptyString(data.email, 160) &&
+        data.role in ['admin', 'head_coach', 'assistant_coach', 'parent'] &&
+        (!('requestedRole' in data) || data.requestedRole in ['head_coach', 'assistant_coach', 'parent', '']) &&
+        isOptionalString(data, 'staffInviteId', 128) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'relationship', 40) &&
+        isOptionalString(data, 'assignedTeamId', 64) &&
+        isOptionalString(data, 'avatarUrl', 300000) &&
+        (!('linkedPlayerIds' in data) || (
+          data.linkedPlayerIds is list &&
+          data.linkedPlayerIds.size() <= 10 &&
+          (data.linkedPlayerIds.size() == 0 || data.linkedPlayerIds[0] is string)
+        )) &&
+        isOptionalString(data, 'approvedAt', 64) &&
+        isOptionalString(data, 'approvedBy', 120) &&
+        isOptionalString(data, 'rejectionReason', 500) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'ageGroup', 'format', 'weeklySessionsCount', 'active']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'ageGroup', 'format', 'weeklySessionsCount', 'description', 'active']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.code, 40) &&
+        isNonEmptyString(data.name, 120) &&
+        isNonEmptyString(data.ageGroup, 80) &&
+        isNonEmptyString(data.format, 20) &&
+        data.weeklySessionsCount is number &&
+        data.weeklySessionsCount >= 0 &&
+        data.weeklySessionsCount <= 21 &&
+        isOptionalString(data, 'description', 600) &&
+        data.active is bool;
+    }
+
+    function isValidMotorTest(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'unit', 'higherIsBetter']) &&
+        data.keys().hasOnly(['id', 'name', 'category', 'objective', 'protocol', 'unit', 'equipment', 'higherIsBetter']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.name, 120) &&
+        isNonEmptyString(data.category, 60) &&
+        isOptionalString(data, 'objective', 400) &&
+        isOptionalString(data, 'protocol', 800) &&
+        isNonEmptyString(data.unit, 40) &&
+        isOptionalString(data, 'equipment', 200) &&
+        data.higherIsBetter is bool;
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll(['id', 'fullName', 'birthDate', 'birthYear', 'teamId', 'primaryPosition', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'nickname', 'photoUrl', 'birthDate', 'birthPlace', 'birthYear',
+          'gender', 'address', 'school', 'schoolGrade', 'joinDate', 'teamId', 'jerseyNumber',
+          'primaryPosition', 'secondaryPosition', 'dominantFoot', 'playingExperience',
+          'previousClub', 'additionalNotes', 'parentId', 'guardianIds', 'guardianName', 'guardianContact',
+          'guardianRelation', 'status', 'coachNotes', 'coachNotesForParent',
+          'parentRecommendations', 'individualTarget', 'registrationId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.fullName, 120) &&
+        isOptionalString(data, 'nickname', 60) &&
+        isOptionalString(data, 'photoUrl', 300000) &&
+        isNonEmptyString(data.birthDate, 32) &&
+        isOptionalString(data, 'birthPlace', 100) &&
+        data.birthYear is number &&
+        data.birthYear >= 1990 &&
+        data.birthYear <= 2100 &&
+        (!('gender' in data) || data.gender in ['Laki-laki', 'Perempuan']) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'school', 120) &&
+        isOptionalString(data, 'schoolGrade', 40) &&
+        isOptionalString(data, 'joinDate', 32) &&
+        isNonEmptyString(data.teamId, 64) &&
+        (!('jerseyNumber' in data) || data.jerseyNumber is number) &&
+        isNonEmptyString(data.primaryPosition, 80) &&
+        isOptionalString(data, 'secondaryPosition', 80) &&
+        (!('dominantFoot' in data) || data.dominantFoot in ['Kanan', 'Kiri', 'Keduanya']) &&
+        isOptionalString(data, 'playingExperience', 120) &&
+        isOptionalString(data, 'previousClub', 120) &&
+        isOptionalString(data, 'additionalNotes', 500) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isOptionalString(data, 'guardianName', 120) &&
+        isOptionalString(data, 'guardianContact', 80) &&
+        isOptionalString(data, 'guardianRelation', 40) &&
+        data.status in ['active', 'archived'] &&
+        isOptionalString(data, 'coachNotes', 1000) &&
+        isOptionalString(data, 'coachNotesForParent', 1000) &&
+        isOptionalString(data, 'parentRecommendations', 1000) &&
+        isOptionalString(data, 'individualTarget', 500) &&
+        isOptionalString(data, 'registrationId', 128) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll(['id', 'registrationNumber', 'fullName', 'birthDate', 'primaryPosition', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'registrationNumber', 'fullName', 'nickname', 'birthPlace', 'birthDate',
+          'birthYear', 'gender', 'photoUrl', 'address', 'school', 'schoolGrade',
+          'primaryPosition', 'secondaryPosition', 'dominantFoot', 'playingExperience',
+          'previousClub', 'parentId', 'guardianIds', 'guardianName', 'guardianContact', 'guardianRelation',
+          'ageGroupCategory', 'additionalNotes', 'status', 'adminNotes', 'reviewerName',
+          'reviewedAt', 'assignedTeamId', 'approvedPlayerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.registrationNumber, 64) &&
+        isNonEmptyString(data.fullName, 120) &&
+        isOptionalString(data, 'nickname', 60) &&
+        isOptionalString(data, 'birthPlace', 100) &&
+        isNonEmptyString(data.birthDate, 32) &&
+        (!('birthYear' in data) || data.birthYear is number) &&
+        (!('gender' in data) || data.gender in ['Laki-laki', 'Perempuan']) &&
+        isOptionalString(data, 'photoUrl', 300000) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'school', 120) &&
+        isOptionalString(data, 'schoolGrade', 40) &&
+        isNonEmptyString(data.primaryPosition, 80) &&
+        isOptionalString(data, 'secondaryPosition', 80) &&
+        (!('dominantFoot' in data) || data.dominantFoot in ['Kanan', 'Kiri', 'Keduanya']) &&
+        isOptionalString(data, 'playingExperience', 120) &&
+        isOptionalString(data, 'previousClub', 120) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isOptionalString(data, 'guardianName', 120) &&
+        isOptionalString(data, 'guardianContact', 80) &&
+        isOptionalString(data, 'guardianRelation', 40) &&
+        isOptionalString(data, 'ageGroupCategory', 32) &&
+        isOptionalString(data, 'additionalNotes', 500) &&
+        data.status in ['pending', 'needs_revision', 'approved', 'rejected'] &&
+        isOptionalString(data, 'adminNotes', 500) &&
+        isOptionalString(data, 'reviewerName', 120) &&
+        isOptionalString(data, 'reviewedAt', 64) &&
+        isOptionalString(data, 'assignedTeamId', 64) &&
+        isOptionalString(data, 'approvedPlayerId', 128) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidTrainingSession(data) {
+      return data.keys().hasAll(['id', 'date', 'teamId', 'focus', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'date', 'time', 'teamId', 'coachName', 'focus', 'objective',
+          'drillDescription', 'plannedDurationMinutes', 'actualDurationMinutes',
+          'equipment', 'location', 'evaluationNotes', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.date, 32) &&
+        isOptionalString(data, 'time', 40) &&
+        isNonEmptyString(data.teamId, 64) &&
+        isOptionalString(data, 'coachName', 120) &&
+        isNonEmptyString(data.focus, 120) &&
+        isOptionalString(data, 'objective', 400) &&
+        isOptionalString(data, 'drillDescription', 1000) &&
+        (!('plannedDurationMinutes' in data) || data.plannedDurationMinutes is number) &&
+        (!('actualDurationMinutes' in data) || data.actualDurationMinutes is number) &&
+        isOptionalString(data, 'equipment', 300) &&
+        isOptionalString(data, 'location', 160) &&
+        isOptionalString(data, 'evaluationNotes', 800) &&
+        data.status in ['scheduled', 'completed', 'cancelled'] &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['id', 'sessionId', 'playerId', 'status', 'actualMinutes', 'recordedAt']) &&
+        data.keys().hasOnly(['id', 'sessionId', 'playerId', 'teamId', 'parentId', 'guardianIds', 'status', 'actualMinutes', 'notes', 'recordedAt']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.sessionId, 128) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        data.status in ['present', 'late', 'excused', 'sick', 'absent'] &&
+        data.actualMinutes is number &&
+        data.actualMinutes >= 0 &&
+        data.actualMinutes <= 300 &&
+        isOptionalString(data, 'notes', 400) &&
+        (data.recordedAt is timestamp || isNonEmptyString(data.recordedAt, 64));
+    }
+
+    function isValidTrainingLoad(data) {
+      return data.keys().hasAll(['id', 'sessionId', 'playerId', 'sessionDate', 'actualDurationMinutes', 'recordedAt']) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'playerId', 'teamId', 'parentId', 'guardianIds', 'sessionDate',
+          'actualDurationMinutes', 'rpe', 'trainingLoad', 'playerResponseNotes',
+          'rpeStatus', 'rpeSubmittedByRole', 'rpeSubmittedByName', 'submittedAt',
+          'originalRpe', 'originalDurationMinutes', 'originalSubmittedByRole',
+          'originalSubmittedByName', 'originalSubmittedAt',
+          'revisedByCoachName', 'revisedAt', 'revisionReason', 'revisionHistory',
+          'recordedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.sessionId, 128) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isNonEmptyString(data.sessionDate, 32) &&
+        data.actualDurationMinutes is number &&
+        data.actualDurationMinutes >= 0 &&
+        data.actualDurationMinutes <= 300 &&
+        (!('rpe' in data) || data.rpe == null || (data.rpe is number && data.rpe >= 0 && data.rpe <= 10)) &&
+        (!('trainingLoad' in data) || data.trainingLoad == null || (data.trainingLoad is number && data.trainingLoad >= 0 && data.trainingLoad <= 3000)) &&
+        isOptionalString(data, 'playerResponseNotes', 400) &&
+        (!('rpeStatus' in data) || data.rpeStatus in ['pending', 'submitted']) &&
+        (!('rpeSubmittedByRole' in data) || data.rpeSubmittedByRole in ['coach', 'parent']) &&
+        isOptionalString(data, 'rpeSubmittedByName', 120) &&
+        (!('submittedAt' in data) || data.submittedAt is timestamp || isNonEmptyString(data.submittedAt, 64)) &&
+        (!('originalRpe' in data) || data.originalRpe == null || (data.originalRpe is number && data.originalRpe >= 0 && data.originalRpe <= 10)) &&
+        (!('originalDurationMinutes' in data) || (data.originalDurationMinutes is number && data.originalDurationMinutes >= 0 && data.originalDurationMinutes <= 300)) &&
+        (!('originalSubmittedByRole' in data) || data.originalSubmittedByRole in ['coach', 'parent']) &&
+        isOptionalString(data, 'originalSubmittedByName', 120) &&
+        (!('originalSubmittedAt' in data) || data.originalSubmittedAt is timestamp || isNonEmptyString(data.originalSubmittedAt, 64)) &&
+        isOptionalString(data, 'revisedByCoachName', 120) &&
+        (!('revisedAt' in data) || data.revisedAt is timestamp || isNonEmptyString(data.revisedAt, 64)) &&
+        isOptionalString(data, 'revisionReason', 300) &&
+        (!('revisionHistory' in data) || (data.revisionHistory is list && data.revisionHistory.size() <= 20)) &&
+        (data.recordedAt is timestamp || isNonEmptyString(data.recordedAt, 64));
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll(['id', 'playerId', 'date', 'context', 'evaluatorName', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'playerId', 'teamId', 'parentId', 'guardianIds', 'date', 'context', 'evaluatorName',
+          'dribblingScore', 'passingScore', 'ballControlScore', 'firstTouchScore',
+          'finishingScore', 'ballShieldingScore', 'oneVsOneScore',
+          'bodyOrientationScore', 'supportAfterPassScore', 'spaceUtilizationScore',
+          'decisionMakingScore', 'attackingPositionScore', 'defendingPositionScore',
+          'transitionScore', 'understanding7v7Score',
+          'observedEvidence', 'strengths', 'improvementFocus', 'publishedToParents', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isNonEmptyString(data.date, 32) &&
+        data.context in ['Latihan', 'Pertandingan 7v7', 'Internal Game'] &&
+        isNonEmptyString(data.evaluatorName, 120) &&
+        isValidOptionalScore1to4(data, 'dribblingScore') &&
+        isValidOptionalScore1to4(data, 'passingScore') &&
+        isValidOptionalScore1to4(data, 'ballControlScore') &&
+        isValidOptionalScore1to4(data, 'firstTouchScore') &&
+        isValidOptionalScore1to4(data, 'finishingScore') &&
+        isValidOptionalScore1to4(data, 'ballShieldingScore') &&
+        isValidOptionalScore1to4(data, 'oneVsOneScore') &&
+        isValidOptionalScore1to4(data, 'bodyOrientationScore') &&
+        isValidOptionalScore1to4(data, 'supportAfterPassScore') &&
+        isValidOptionalScore1to4(data, 'spaceUtilizationScore') &&
+        isValidOptionalScore1to4(data, 'decisionMakingScore') &&
+        isValidOptionalScore1to4(data, 'attackingPositionScore') &&
+        isValidOptionalScore1to4(data, 'defendingPositionScore') &&
+        isValidOptionalScore1to4(data, 'transitionScore') &&
+        isValidOptionalScore1to4(data, 'understanding7v7Score') &&
+        isOptionalString(data, 'observedEvidence', 800) &&
+        isOptionalString(data, 'strengths', 600) &&
+        isOptionalString(data, 'improvementFocus', 600) &&
+        (!('publishedToParents' in data) || data.publishedToParents is bool) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidMotorTestResult(data) {
+      return data.keys().hasAll(['id', 'playerId', 'testId', 'date', 'numericValue', 'unit', 'testerName', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'playerId', 'teamId', 'parentId', 'guardianIds', 'testId', 'date', 'numericValue',
+          'unit', 'executionCondition', 'notes', 'testerName', 'publishedToParents', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isNonEmptyString(data.testId, 64) &&
+        isNonEmptyString(data.date, 32) &&
+        data.numericValue is number &&
+        isNonEmptyString(data.unit, 40) &&
+        isOptionalString(data, 'executionCondition', 200) &&
+        isOptionalString(data, 'notes', 500) &&
+        isNonEmptyString(data.testerName, 120) &&
+        (!('publishedToParents' in data) || data.publishedToParents is bool) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidLtadGoal(data) {
+      return data.keys().hasAll(['id', 'playerId', 'setDate', 'reviewDate', 'domain', 'target', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'playerId', 'teamId', 'parentId', 'guardianIds', 'setDate', 'reviewDate', 'domain', 'baseline',
+          'target', 'indicator', 'supportingDrills', 'status', 'evidenceNotes',
+          'nextGoal', 'publishedToParents', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'parentId', 128) &&
+        isValidGuardianIds(data) &&
+        isNonEmptyString(data.setDate, 32) &&
+        isNonEmptyString(data.reviewDate, 32) &&
+        isNonEmptyString(data.domain, 60) &&
+        isOptionalString(data, 'baseline', 400) &&
+        isNonEmptyString(data.target, 400) &&
+        isOptionalString(data, 'indicator', 400) &&
+        isOptionalString(data, 'supportingDrills', 500) &&
+        isNonEmptyString(data.status, 40) &&
+        isOptionalString(data, 'evidenceNotes', 600) &&
+        isOptionalString(data, 'nextGoal', 400) &&
+        (!('publishedToParents' in data) || data.publishedToParents is bool) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidPromotionReview(data) {
+      return data.keys().hasAll(['id', 'playerId', 'reviewDate', 'recommendation', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'playerId', 'teamId', 'reviewDate', 'coachesInvolved',
+          'techUnderPressure', 'tacticalPrinciplesTimA', 'decisionMaking',
+          'motorDemands', 'performanceConsistency', 'learningAttitude', 'adaptabilityToIntensity',
+          'observedEvidence', 'playerStrengths', 'developmentNeeds',
+          'recommendation', 'followUpPlan', 'nextReviewDate', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isNonEmptyString(data.reviewDate, 32) &&
+        (!('coachesInvolved' in data) || (
+          data.coachesInvolved is list &&
+          data.coachesInvolved.size() <= 10 &&
+          (data.coachesInvolved.size() == 0 || data.coachesInvolved[0] is string)
+        )) &&
+        isValidScore1to4(data, 'techUnderPressure') &&
+        isValidScore1to4(data, 'tacticalPrinciplesTimA') &&
+        isValidScore1to4(data, 'decisionMaking') &&
+        isValidScore1to4(data, 'motorDemands') &&
+        isValidScore1to4(data, 'performanceConsistency') &&
+        isValidScore1to4(data, 'learningAttitude') &&
+        isValidScore1to4(data, 'adaptabilityToIntensity') &&
+        isOptionalString(data, 'observedEvidence', 800) &&
+        isOptionalString(data, 'playerStrengths', 600) &&
+        isOptionalString(data, 'developmentNeeds', 600) &&
+        isNonEmptyString(data.recommendation, 120) &&
+        isOptionalString(data, 'followUpPlan', 600) &&
+        isOptionalString(data, 'nextReviewDate', 32) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['id', 'date', 'teamId', 'opponentName', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'date', 'time', 'teamId', 'opponentName', 'venue', 'format',
+          'competitionName', 'homeScore', 'awayScore', 'status', 'scorers',
+          'teamStats', 'coachNotes', 'mvpPlayerId', 'mvpPlayerName', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.date, 32) &&
+        isOptionalString(data, 'time', 40) &&
+        isNonEmptyString(data.teamId, 64) &&
+        isNonEmptyString(data.opponentName, 120) &&
+        isOptionalString(data, 'venue', 160) &&
+        isOptionalString(data, 'format', 20) &&
+        isOptionalString(data, 'competitionName', 120) &&
+        (!('homeScore' in data) || (data.homeScore is number && data.homeScore >= 0 && data.homeScore <= 99)) &&
+        (!('awayScore' in data) || (data.awayScore is number && data.awayScore >= 0 && data.awayScore <= 99)) &&
+        data.status in ['completed', 'scheduled'] &&
+        (!('scorers' in data) || (
+          data.scorers is list &&
+          data.scorers.size() <= 20 &&
+          (data.scorers.size() == 0 || data.scorers[0] is string)
+        )) &&
+        (!('teamStats' in data) || data.teamStats is map) &&
+        isOptionalString(data, 'coachNotes', 800) &&
+        isOptionalString(data, 'mvpPlayerId', 128) &&
+        isOptionalString(data, 'mvpPlayerName', 120) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidInviteCode(data) {
+      return data.keys().hasAll(['id', 'code', 'playerId', 'playerName', 'isUsed', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'playerId', 'playerName', 'relationship',
+          'isUsed', 'usedByParentId', 'usedByParentName', 'usedAt', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.code, 64) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isNonEmptyString(data.playerName, 120) &&
+        isOptionalString(data, 'relationship', 40) &&
+        data.isUsed is bool &&
+        isOptionalString(data, 'usedByParentId', 128) &&
+        isOptionalString(data, 'usedByParentName', 120) &&
+        isOptionalString(data, 'usedAt', 64) &&
+        isNonEmptyString(data.createdBy, 120) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
+    }
+
+    function isValidParentLinkRequest(data) {
+      return data.keys().hasAll(['id', 'parentId', 'parentName', 'parentEmail', 'playerId', 'playerName', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'parentId', 'parentName', 'parentEmail', 'parentPhone',
+          'relationship', 'playerId', 'playerName', 'inviteCodeUsed',
+          'status', 'notes', 'rejectionReason', 'createdAt', 'reviewedAt', 'reviewedBy'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.parentId, 128) &&
+        isNonEmptyString(data.parentName, 120) &&
+        isNonEmptyString(data.parentEmail, 160) &&
+        isOptionalString(data, 'parentPhone', 40) &&
+        isOptionalString(data, 'relationship', 40) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isNonEmptyString(data.playerName, 120) &&
+        isOptionalString(data, 'inviteCodeUsed', 64) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isOptionalString(data, 'rejectionReason', 500) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        isOptionalString(data, 'reviewedAt', 64) &&
+        isOptionalString(data, 'reviewedBy', 120);
+    }
+
+    function isValidIdentityChangeRequest(data) {
+      return data.keys().hasAll(['id', 'parentId', 'playerId', 'field', 'currentValue', 'proposedValue', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'parentId', 'parentName', 'playerId', 'playerName',
+          'field', 'currentValue', 'proposedValue', 'reason', 'status',
+          'adminNotes', 'createdAt', 'reviewedAt', 'reviewedBy'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.parentId, 128) &&
+        isOptionalString(data, 'parentName', 120) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'playerName', 120) &&
+        data.field in ['fullName', 'birthDate', 'birthPlace', 'gender'] &&
+        isNonEmptyString(data.currentValue, 200) &&
+        isNonEmptyString(data.proposedValue, 200) &&
+        isNonEmptyString(data.reason, 500) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isOptionalString(data, 'adminNotes', 500) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        isOptionalString(data, 'reviewedAt', 64) &&
+        isOptionalString(data, 'reviewedBy', 120);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'parentId', 'playerId', 'action', 'fieldChanged', 'timestamp']) &&
+        data.keys().hasOnly([
+          'id', 'parentId', 'parentName', 'playerId', 'playerName',
+          'action', 'fieldChanged', 'oldValue', 'newValue', 'timestamp', 'notes'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.parentId, 128) &&
+        isOptionalString(data, 'parentName', 120) &&
+        isNonEmptyString(data.playerId, 128) &&
+        isOptionalString(data, 'playerName', 120) &&
+        isNonEmptyString(data.action, 64) &&
+        isNonEmptyString(data.fieldChanged, 120) &&
+        isOptionalString(data, 'oldValue', 400) &&
+        isOptionalString(data, 'newValue', 400) &&
+        (data.timestamp is timestamp || isNonEmptyString(data.timestamp, 64)) &&
+        isOptionalString(data, 'notes', 500);
+    }
+
+    function isValidAndroidApkConfig(apk) {
+      return apk is map &&
+        apk.keys().hasAll(['latestVersionName', 'latestVersionCode', 'minSupportedVersionCode', 'distributionChannel']) &&
+        apk.keys().hasOnly([
+          'appId', 'latestVersionName', 'latestVersionCode', 'minSupportedVersionCode',
+          'apkUrl', 'distributionChannel', 'sha256', 'expectedSignerSha256',
+          'fileSizeBytes', 'releaseNotes'
+        ]) &&
+        isOptionalString(apk, 'appId', 150) &&
+        isNonEmptyString(apk.latestVersionName, 40) &&
+        apk.latestVersionCode is number && apk.latestVersionCode >= 1 &&
+        apk.minSupportedVersionCode is number && apk.minSupportedVersionCode >= 1 &&
+        apk.distributionChannel in ['google_play', 'signed_apk', 'pwa_twa'] &&
+        isOptionalString(apk, 'apkUrl', 500) &&
+        isOptionalString(apk, 'sha256', 128) &&
+        isOptionalString(apk, 'expectedSignerSha256', 128) &&
+        (!('fileSizeBytes' in apk) || (apk.fileSizeBytes is number && apk.fileSizeBytes >= 1)) &&
+        isOptionalString(apk, 'releaseNotes', 400);
+    }
+
+    function isValidIosNativeConfig(ios) {
+      return ios is map &&
+        ios.keys().hasAll(['latestVersion', 'distributionChannel']) &&
+        ios.keys().hasOnly(['latestVersion', 'appStoreUrl', 'distributionChannel', 'releaseNotes']) &&
+        isNonEmptyString(ios.latestVersion, 40) &&
+        ios.distributionChannel in ['app_store', 'pwa_safari'] &&
+        isOptionalString(ios, 'appStoreUrl', 500) &&
+        isOptionalString(ios, 'releaseNotes', 400);
+    }
+
+    function isValidAppVersionConfig(data) {
+      return data.keys().hasAll(['id', 'version', 'buildNumber', 'releaseDate', 'changelog', 'mandatory', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'version', 'buildNumber', 'releaseDate', 'changelog',
+          'mandatory', 'minimumSupportedVersion', 'androidApk', 'iosNative', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.id == 'version' &&
+        isNonEmptyString(data.version, 40) &&
+        data.buildNumber is number &&
+        data.buildNumber >= 1 &&
+        isNonEmptyString(data.releaseDate, 32) &&
+        data.changelog is list &&
+        data.changelog.size() >= 1 &&
+        data.changelog.size() <= 20 &&
+        data.changelog[0] is string &&
+        data.mandatory is bool &&
+        isOptionalString(data, 'minimumSupportedVersion', 40) &&
+        (!('androidApk' in data) || isValidAndroidApkConfig(data.androidApk)) &&
+        (!('iosNative' in data) || isValidIosNativeConfig(data.iosNative)) &&
+        isNonEmptyString(data.updatedBy, 120) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidLandingPhotoValue(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        (
+          data[field] == '' ||
+          data[field].matches('^https://.*') ||
+          data[field].matches('^data:image/(jpeg|jpg|png|webp|gif|avif);base64,.*') ||
+          data[field].matches('^/[A-Za-z0-9_./-]+$')
+        )
+      );
+    }
+
+    function isValidPhotoPosition(data, field) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field] in [
+          'left-top', 'top', 'right-top',
+          'left', 'center', 'right',
+          'left-bottom', 'bottom', 'right-bottom'
+        ]
+      );
+    }
+
+    function isValidLandingMediaConfig(data) {
+      return data.keys().hasAll(['id', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'heroPhoto', 'programTrainPhoto', 'programRecoveryPhoto',
+          'eventsShowcasePhoto', 'quoteFeaturePhoto',
+          'heroPos', 'programTrainPos', 'programRecoveryPos',
+          'eventsShowcasePos', 'quoteFeaturePos',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.id == 'landingMedia' &&
+        isValidLandingPhotoValue(data, 'heroPhoto', 190000) &&
+        isValidLandingPhotoValue(data, 'programTrainPhoto', 170000) &&
+        isValidLandingPhotoValue(data, 'programRecoveryPhoto', 170000) &&
+        isValidLandingPhotoValue(data, 'eventsShowcasePhoto', 170000) &&
+        isValidLandingPhotoValue(data, 'quoteFeaturePhoto', 170000) &&
+        isValidPhotoPosition(data, 'heroPos') &&
+        isValidPhotoPosition(data, 'programTrainPos') &&
+        isValidPhotoPosition(data, 'programRecoveryPos') &&
+        isValidPhotoPosition(data, 'eventsShowcasePos') &&
+        isValidPhotoPosition(data, 'quoteFeaturePos') &&
+        isNonEmptyString(data.updatedBy, 120) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidPortalMediaConfig(data) {
+      return data.keys().hasAll(['id', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'photo1', 'photo2', 'photo3', 'photo4',
+          'pos1', 'pos2', 'pos3', 'pos4',
+          'enabled1', 'enabled2', 'enabled3', 'enabled4',
+          'slideIntervalSec',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.id == 'portalMedia' &&
+        isValidLandingPhotoValue(data, 'photo1', 195000) &&
+        isValidLandingPhotoValue(data, 'photo2', 195000) &&
+        isValidLandingPhotoValue(data, 'photo3', 195000) &&
+        isValidLandingPhotoValue(data, 'photo4', 195000) &&
+        isValidPhotoPosition(data, 'pos1') &&
+        isValidPhotoPosition(data, 'pos2') &&
+        isValidPhotoPosition(data, 'pos3') &&
+        isValidPhotoPosition(data, 'pos4') &&
+        isOptionalBool(data, 'enabled1') &&
+        isOptionalBool(data, 'enabled2') &&
+        isOptionalBool(data, 'enabled3') &&
+        isOptionalBool(data, 'enabled4') &&
+        (!('slideIntervalSec' in data) || ((data.slideIntervalSec is int || data.slideIntervalSec is float) && data.slideIntervalSec >= 3 && data.slideIntervalSec <= 30)) &&
+        isNonEmptyString(data.updatedBy, 120) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidCoachAttendance(data) {
+      return data.keys().hasAll(['id', 'coachId', 'coachName', 'date', 'status', 'checkInTime', 'recordedAt']) &&
+        data.keys().hasOnly([
+          'id', 'coachId', 'coachName', 'date', 'teamId', 'sessionId',
+          'location', 'status', 'checkInTime', 'checkOutTime', 'notes', 'recordedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.coachId) &&
+        isNonEmptyString(data.coachName, 120) &&
+        isNonEmptyString(data.date, 32) &&
+        isOptionalString(data, 'teamId', 64) &&
+        isOptionalString(data, 'sessionId', 128) &&
+        isOptionalString(data, 'location', 160) &&
+        data.status in ['present', 'late', 'excused', 'absent'] &&
+        isNonEmptyString(data.checkInTime, 24) &&
+        isOptionalString(data, 'checkOutTime', 24) &&
+        isOptionalString(data, 'notes', 400) &&
+        (data.recordedAt is timestamp || isNonEmptyString(data.recordedAt, 64)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidCoachEducationProgress(data) {
+      return data.keys().hasAll(['id', 'userId', 'moduleId', 'category', 'status', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'moduleId', 'category', 'status', 'notes', 'completedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isNonEmptyString(data.moduleId, 64) &&
+        isNonEmptyString(data.category, 80) &&
+        data.status in ['not_started', 'in_progress', 'completed'] &&
+        isOptionalString(data, 'notes', 1000) &&
+        isOptionalString(data, 'completedAt', 64) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidAcademyEvent(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'date', 'teamId', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'date', 'time', 'location', 'teamId', 'opponentName',
+          'status', 'resultSummary', 'evaluationNotes', 'reminderEnabled', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.title, 160) &&
+        data.category in ['match', 'tournament', 'festival', 'coaching_clinic', 'meeting', 'testing', 'other'] &&
+        isNonEmptyString(data.date, 32) &&
+        isOptionalString(data, 'time', 40) &&
+        isOptionalString(data, 'location', 160) &&
+        isNonEmptyString(data.teamId, 64) &&
+        isOptionalString(data, 'opponentName', 120) &&
+        data.status in ['scheduled', 'completed', 'cancelled'] &&
+        isOptionalString(data, 'resultSummary', 300) &&
+        isOptionalString(data, 'evaluationNotes', 800) &&
+        isOptionalBool(data, 'reminderEnabled') &&
+        isOptionalString(data, 'createdBy', 120) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidCoachProfile(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'licenseLevel', 'experienceYears', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'role', 'assignedTeamId', 'ageGroupsCoached',
+          'licenseLevel', 'experienceYears', 'specialization', 'bio', 'avatarUrl',
+          'certificates', 'trainingHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'userId', 128) &&
+        isNonEmptyString(data.name, 120) &&
+        data.role in ['admin', 'head_coach', 'assistant_coach'] &&
+        isOptionalString(data, 'assignedTeamId', 64) &&
+        (!('ageGroupsCoached' in data) || (
+          data.ageGroupsCoached is list &&
+          data.ageGroupsCoached.size() <= 10 &&
+          (data.ageGroupsCoached.size() == 0 || data.ageGroupsCoached[0] is string)
+        )) &&
+        isNonEmptyString(data.licenseLevel, 120) &&
+        data.experienceYears is number &&
+        data.experienceYears >= 0 &&
+        data.experienceYears <= 70 &&
+        isOptionalString(data, 'specialization', 160) &&
+        isOptionalString(data, 'bio', 1000) &&
+        isOptionalString(data, 'avatarUrl', 300000) &&
+        (!('certificates' in data) || (data.certificates is list && data.certificates.size() <= 25)) &&
+        (!('trainingHistory' in data) || (data.trainingHistory is list && data.trainingHistory.size() <= 40)) &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidFieldAppearance(fa) {
+      return fa is map &&
+        fa.keys().hasOnly(['linesVisible', 'fieldPattern', 'backgroundPreset', 'backgroundColor', 'customImageUrl']) &&
+        (!('linesVisible' in fa) || fa.linesVisible is bool) &&
+        (!('fieldPattern' in fa) || fa.fieldPattern in ['mown', 'flat']) &&
+        (!('backgroundPreset' in fa) || fa.backgroundPreset in [
+          'turf_dark', 'grass_bright', 'court_blue', 'wood_tan',
+          'white', 'black', 'custom_color', 'custom_image'
+        ]) &&
+        isOptionalString(fa, 'backgroundColor', 24) &&
+        (!('customImageUrl' in fa) || (
+          fa.customImageUrl is string &&
+          fa.customImageUrl.size() <= 250000 &&
+          (
+            fa.customImageUrl == '' ||
+            fa.customImageUrl.matches('^https://.*') ||
+            fa.customImageUrl.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,.*')
+          )
+        ));
+    }
+
+    function isValidCoachBoard(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'teamId', 'pitchType',
+          'coachId', 'coachName', 'frames', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'sport', 'category', 'teamId', 'pitchType', 'fieldAppearance',
+          'coachId', 'coachName', 'notes', 'frames', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.title, 160) &&
+        (!('sport' in data) || data.sport in ['Football', 'Futsal', 'Mini Soccer']) &&
+        data.category in ['Taktik Pertandingan', 'Drill Latihan', 'Set Piece', 'Transisi', 'Formasi Tim'] &&
+        isNonEmptyString(data.teamId, 64) &&
+        data.pitchType in [
+          'full', 'half_vertical', 'half_left', 'half_right',
+          'perspective_half', 'perspective_full', 'penalty_box', 'blank_turf'
+        ] &&
+        (!('fieldAppearance' in data) || isValidFieldAppearance(data.fieldAppearance)) &&
+        isValidId(data.coachId) &&
+        isNonEmptyString(data.coachName, 120) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.frames is list &&
+        data.frames.size() >= 1 &&
+        data.frames.size() <= 25 &&
+        data.frames[0] is map &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    // =========================================================
+    // COLLECTION MATCH BLOCKS
+    // =========================================================
+
+    match /test/{docId} {
+      allow get: if isVerifiedUser() && docId == 'connection';
+      allow write: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if (isVerifiedUser() && isOwner(uid)) || isBootstrappedAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isBootstrappedAdmin() && isValidId(uid) && isValidAdminMarker(incoming());
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /staff/{uid} {
+      allow get: if (isVerifiedUser() && isOwner(uid)) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidStaffMarker(incoming()) && (
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().email.lower() == request.auth.token.email.lower() &&
+          'staffInviteId' in incoming() &&
+          hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+        )
+      );
+      allow update: if isAdmin() && isValidId(uid) && isValidStaffMarker(incoming());
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /staffInvites/{inviteId} {
+      allow get: if isAdmin() || (
+        isVerifiedUser() &&
+        existing().email is string &&
+        existing().email.lower() == request.auth.token.email.lower()
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        request.auth.token.email is string &&
+        resource.data.email == request.auth.token.email.lower()
+      );
+      allow create, update: if isAdmin() && isValidId(inviteId) && isValidStaffInvite(incoming());
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    match /users/{uid} {
+      allow get: if (isVerifiedUser() && isOwner(uid)) || isAdmin();
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.id == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          incoming().id == request.auth.uid &&
+          incoming().email.lower() == request.auth.token.email.lower() &&
+          incoming().createdAt == request.time &&
+          (!('linkedPlayerIds' in incoming()) || incoming().linkedPlayerIds.size() == 0) &&
+          (
+            (incoming().role == 'parent' && incoming().status == 'approved') ||
+            (incoming().role == 'parent' && incoming().status == 'pending' && incoming().requestedRole in ['head_coach', 'assistant_coach']) ||
+            (
+              incoming().role in ['head_coach', 'assistant_coach'] &&
+              incoming().status == 'approved' &&
+              'staffInviteId' in incoming() &&
+              hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+            )
+          )
+        )
+      );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          incoming().id == existing().id &&
+          incoming().email == existing().email &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            (
+              incoming().role == existing().role &&
+              incoming().status == existing().status &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'phone', 'relationship', 'avatarUrl', 'updatedAt'
+              ])
+            ) ||
+            (
+              incoming().role in ['head_coach', 'assistant_coach'] &&
+              incoming().status == 'approved' &&
+              'staffInviteId' in incoming() &&
+              hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+            )
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /teams/{teamId} {
+      allow get: if isVerifiedUser() && isValidId(teamId);
+      allow list: if isVerifiedUser();
+      allow create, update: if isAdmin() && isValidId(teamId) && isValidTeam(incoming());
+      allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    match /motorTests/{testId} {
+      allow get: if isVerifiedUser() && isValidId(testId);
+      allow list: if isVerifiedUser();
+      allow create, update: if isAdmin() && isValidId(testId) && isValidMotorTest(incoming());
+      allow delete: if isAdmin() && isValidId(testId);
+    }
+
+    match /players/{playerId} {
+      allow get: if isStaffForTeam(existing().teamId) || isGuardianOf(existing());
+      allow list: if isStaffForTeam(resource.data.teamId) || isGuardianOf(resource.data);
+      allow create: if isAdmin() && isValidId(playerId) && isValidPlayer(incoming());
+      allow update: if isVerifiedUser() && isValidId(playerId) && isValidPlayer(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffForTeam(existing().teamId) &&
+          incoming().teamId == existing().teamId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'coachNotes', 'coachNotesForParent', 'parentRecommendations', 'individualTarget', 'updatedAt'
+          ])
+        ) ||
+        (
+          isGuardianOf(existing()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname', 'photoUrl', 'address', 'school', 'schoolGrade', 'guardianContact', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(playerId);
+    }
+
+    match /playerRegistrations/{regId} {
+      allow get: if isAdmin() || isGuardianOf(existing());
+      allow list: if isAdmin() || isGuardianOf(resource.data);
+      allow create: if isVerifiedUser() && isValidId(regId) && isValidRegistration(incoming()) && (
+        isAdmin() ||
+        (
+          incoming().parentId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          !('adminNotes' in incoming()) &&
+          !('approvedPlayerId' in incoming()) &&
+          !('reviewerName' in incoming()) &&
+          !('reviewedAt' in incoming()) &&
+          (!('guardianIds' in incoming()) || (
+            incoming().guardianIds.size() == 1 &&
+            incoming().guardianIds[0] == request.auth.uid
+          ))
+        )
+      );
+      allow update: if isVerifiedUser() && isValidId(regId) && isValidRegistration(incoming()) && (
+        isAdmin() ||
+        (
+          isGuardianOf(existing()) &&
+          existing().status in ['pending', 'needs_revision'] &&
+          incoming().status == existing().status &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'nickname', 'birthPlace', 'birthDate', 'birthYear', 'gender',
+            'photoUrl', 'address', 'school', 'schoolGrade', 'primaryPosition',
+            'secondaryPosition', 'dominantFoot', 'playingExperience', 'previousClub',
+            'guardianName', 'guardianContact', 'guardianRelation', 'additionalNotes', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(regId);
+    }
+
+    match /trainingSessions/{sessionId} {
+      allow get: if isAdmin() || (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))) || (!isStaffMember() && isVerifiedUser());
+      allow list: if isAdmin() || (isStaffMember() && (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId))) || (!isStaffMember() && isVerifiedUser());
+      allow create: if isStaffForTeam(incoming().teamId) && isValidId(sessionId) && isValidTrainingSession(incoming());
+      allow update: if isStaffForTeam(existing().teamId) && isStaffForTeam(incoming().teamId) && isValidId(sessionId) && isValidTrainingSession(incoming());
+      allow delete: if isHeadCoachOrAdminForTeam(existing().teamId) && isValidId(sessionId);
+    }
+
+    match /attendanceRecords/{recordId} {
+      allow get: if isStaffForPlayer(existing().playerId) || isGuardianOf(existing());
+      allow list: if isStaff() || isGuardianOf(resource.data);
+      allow create: if isStaffForPlayer(incoming().playerId) && isValidId(recordId) && isValidAttendance(incoming());
+      allow update: if isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId) && isValidId(recordId) && isValidAttendance(incoming());
+      allow delete: if isStaffForPlayer(existing().playerId) && isValidId(recordId);
+    }
+
+    match /trainingLoadRecords/{recordId} {
+      allow get: if isStaffForPlayer(existing().playerId) || isGuardianOf(existing());
+      allow list: if isStaff() || isGuardianOf(resource.data);
+      allow create: if isValidId(recordId) && isValidTrainingLoad(incoming()) && (
+        isStaffForPlayer(incoming().playerId) ||
+        (
+          isGuardianOfPlayer(incoming().playerId) &&
+          isGuardianOf(incoming()) &&
+          isValidId(incoming().sessionId) &&
+          recordId == 'load-' + incoming().sessionId + '-' + incoming().playerId &&
+          incoming().id == recordId &&
+          incoming().teamId == get(/databases/$(database)/documents/players/$(incoming().playerId)).data.teamId &&
+          (!('parentId' in get(/databases/$(database)/documents/players/$(incoming().playerId)).data) ||
+            get(/databases/$(database)/documents/players/$(incoming().playerId)).data.parentId == '' ||
+            incoming().parentId == get(/databases/$(database)/documents/players/$(incoming().playerId)).data.parentId) &&
+          exists(/databases/$(database)/documents/trainingSessions/$(incoming().sessionId)) &&
+          incoming().sessionDate == get(/databases/$(database)/documents/trainingSessions/$(incoming().sessionId)).data.date &&
+          isValidGuardianRpePayload(incoming())
+        )
+      );
+      allow update: if isValidId(recordId) && isValidTrainingLoad(incoming()) && (
+        (isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId)) ||
+        (
+          isGuardianOfPlayer(existing().playerId) &&
+          isGuardianOf(existing()) &&
+          (!('rpe' in existing()) || existing().rpe == null) &&
+          incoming().id == existing().id &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().playerId == existing().playerId &&
+          incoming().sessionDate == existing().sessionDate &&
+          isValidGuardianRpePayload(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'actualDurationMinutes', 'rpe', 'trainingLoad', 'playerResponseNotes',
+            'rpeStatus', 'rpeSubmittedByRole', 'rpeSubmittedByName', 'submittedAt',
+            'originalRpe', 'originalDurationMinutes', 'originalSubmittedByRole',
+            'originalSubmittedByName', 'originalSubmittedAt', 'recordedAt'
+          ])
+        )
+      );
+      allow delete: if isStaffForPlayer(existing().playerId) && isValidId(recordId);
+    }
+
+    match /evaluations/{evalId} {
+      allow get: if isStaffForPlayer(existing().playerId) || (isGuardianOf(existing()) && existing().publishedToParents == true);
+      allow list: if isStaff() || (isGuardianOf(resource.data) && resource.data.publishedToParents == true);
+      allow create: if isStaffForPlayer(incoming().playerId) && isValidId(evalId) && isValidEvaluation(incoming());
+      allow update: if isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId) && isValidId(evalId) && isValidEvaluation(incoming());
+      allow delete: if isHeadCoachOrAdminForPlayer(existing().playerId) && isValidId(evalId);
+    }
+
+    match /motorTestResults/{resultId} {
+      allow get: if isStaffForPlayer(existing().playerId) || (isGuardianOf(existing()) && existing().publishedToParents == true);
+      allow list: if isStaff() || (isGuardianOf(resource.data) && resource.data.publishedToParents == true);
+      allow create: if isStaffForPlayer(incoming().playerId) && isValidId(resultId) && isValidMotorTestResult(incoming());
+      allow update: if isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId) && isValidId(resultId) && isValidMotorTestResult(incoming());
+      allow delete: if isHeadCoachOrAdminForPlayer(existing().playerId) && isValidId(resultId);
+    }
+
+    match /ltadGoals/{goalId} {
+      allow get: if isStaffForPlayer(existing().playerId) || (isGuardianOf(existing()) && existing().publishedToParents == true);
+      allow list: if isStaff() || (isGuardianOf(resource.data) && resource.data.publishedToParents == true);
+      allow create: if isStaffForPlayer(incoming().playerId) && isValidId(goalId) && isValidLtadGoal(incoming());
+      allow update: if isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId) && isValidId(goalId) && isValidLtadGoal(incoming());
+      allow delete: if isHeadCoachOrAdminForPlayer(existing().playerId) && isValidId(goalId);
+    }
+
+    match /promotionReviews/{reviewId} {
+      allow get: if isStaffForPlayer(existing().playerId);
+      allow list: if isStaff();
+      allow create: if isHeadCoachOrAdminForPlayer(incoming().playerId) && isValidId(reviewId) && isValidPromotionReview(incoming());
+      allow update: if isHeadCoachOrAdminForPlayer(existing().playerId) && incoming().playerId == existing().playerId && isValidId(reviewId) && isValidPromotionReview(incoming());
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    match /matches/{matchId} {
+      allow get: if isAdmin() || isStaffForTeam(existing().teamId) || (!isStaffMember() && isVerifiedUser());
+      allow list: if isAdmin() || isStaffForTeam(resource.data.teamId) || (!isStaffMember() && isVerifiedUser());
+      allow create: if isStaffForTeam(incoming().teamId) && isValidId(matchId) && isValidMatch(incoming());
+      allow update: if isStaffForTeam(existing().teamId) && isStaffForTeam(incoming().teamId) && isValidId(matchId) && isValidMatch(incoming());
+      allow delete: if isAdmin() && isValidId(matchId);
+    }
+
+    match /parentInviteCodes/{inviteId} {
+      allow get: if isAdmin() || (
+        isVerifiedUser() &&
+        isValidId(inviteId) &&
+        (existing().isUsed == false || existing().usedByParentId == request.auth.uid)
+      );
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(inviteId) && isValidInviteCode(incoming());
+      allow update: if isVerifiedUser() && isValidId(inviteId) && isValidInviteCode(incoming()) && (
+        isAdmin() ||
+        (
+          existing().isUsed == false &&
+          incoming().isUsed == true &&
+          incoming().usedByParentId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().code == existing().code &&
+          incoming().playerId == existing().playerId &&
+          incoming().playerName == existing().playerName &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isUsed', 'usedByParentId', 'usedByParentName', 'usedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    match /parentLinkRequests/{reqId} {
+      allow get: if isAdmin() || (isVerifiedUser() && existing().parentId == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.parentId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(reqId) && isValidParentLinkRequest(incoming()) && (
+        isAdmin() ||
+        (incoming().parentId == request.auth.uid && incoming().status == 'pending' && incoming().createdAt == request.time)
+      );
+      allow update: if isAdmin() && isValidId(reqId) && isValidParentLinkRequest(incoming());
+      allow delete: if isAdmin() && isValidId(reqId);
+    }
+
+    match /childIdentityChangeRequests/{reqId} {
+      allow get: if isAdmin() || (isVerifiedUser() && existing().parentId == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.parentId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(reqId) && isValidIdentityChangeRequest(incoming()) && (
+        isAdmin() ||
+        (incoming().parentId == request.auth.uid && incoming().status == 'pending' && incoming().createdAt == request.time)
+      );
+      allow update: if isAdmin() && isValidId(reqId) && isValidIdentityChangeRequest(incoming());
+      allow delete: if isAdmin() && isValidId(reqId);
+    }
+
+    match /parentAuditLogs/{logId} {
+      allow get: if isAdmin() || (isVerifiedUser() && existing().parentId == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.parentId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidAuditLog(incoming()) && (
+        isAdmin() || incoming().parentId == request.auth.uid
+      );
+      allow update, delete: if false;
+    }
+
+    match /appConfig/{configId} {
+      allow get: if configId in ['landingMedia', 'version'] || configId == 'portalMedia';
+      allow list: if false;
+      allow create, update: if isAdmin() && (
+        (configId == 'version' && isValidAppVersionConfig(incoming())) ||
+        (configId == 'landingMedia' && isValidLandingMediaConfig(incoming())) ||
+        (configId == 'portalMedia' && isValidPortalMediaConfig(incoming()))
+      );
+      allow delete: if false;
+    }
+
+    match /coachAttendances/{recordId} {
+      allow get: if isAdmin() || (isStaffMember() && existing().coachId == request.auth.uid);
+      allow list: if isAdmin() || (isStaffMember() && resource.data.coachId == request.auth.uid);
+      allow create: if isValidId(recordId) && isValidCoachAttendance(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && incoming().coachId == request.auth.uid)
+      );
+      allow update: if isValidId(recordId) && isValidCoachAttendance(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && existing().coachId == request.auth.uid && incoming().coachId == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    match /coachEducationProgress/{progressId} {
+      allow get: if isAdmin() || (isStaffMember() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isStaffMember() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(progressId) && isValidCoachEducationProgress(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && incoming().userId == request.auth.uid)
+      );
+      allow update: if isValidId(progressId) && isValidCoachEducationProgress(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && existing().userId == request.auth.uid && incoming().userId == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidId(progressId);
+    }
+
+    match /academyEvents/{eventId} {
+      allow get: if isAdmin() || (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))) || (!isStaffMember() && isVerifiedUser());
+      allow list: if isAdmin() || (isStaffMember() && (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId))) || (!isStaffMember() && isVerifiedUser());
+      allow create: if isValidId(eventId) && isValidAcademyEvent(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId)))
+      );
+      allow update: if isValidId(eventId) && isValidAcademyEvent(incoming()) && (
+        isAdmin() ||
+        (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId)) && (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId)))
+      );
+      allow delete: if isValidId(eventId) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach' &&
+          (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))
+        )
+      );
+    }
+
+    match /coachProfiles/{coachId} {
+      allow get: if isStaff() && isValidId(coachId);
+      allow list: if isStaff();
+      allow create: if isValidId(coachId) && isValidCoachProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          coachId == request.auth.uid &&
+          incoming().id == request.auth.uid &&
+          incoming().userId == request.auth.uid &&
+          incoming().role in ['head_coach', 'assistant_coach']
+        )
+      );
+      allow update: if isValidId(coachId) && isValidCoachProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          coachId == request.auth.uid &&
+          existing().userId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isAdmin() && isValidId(coachId);
+    }
+
+    match /coachBoards/{boardId} {
+      allow get: if isAdmin() || (
+        isStaffMember() &&
+        (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))
+      );
+      allow list: if isAdmin() || (
+        isStaffMember() &&
+        (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId))
+      );
+      allow create: if isValidId(boardId) && isValidCoachBoard(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          incoming().coachId == request.auth.uid &&
+          (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId))
+        )
+      );
+      allow update: if isValidId(boardId) && isValidCoachBoard(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          existing().coachId == request.auth.uid &&
+          incoming().coachId == existing().coachId &&
+          incoming().createdAt == existing().createdAt &&
+          (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId))
+        )
+      );
+      allow delete: if isValidId(boardId) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          (
+            existing().coachId == request.auth.uid ||
+            (
+              get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach' &&
+              (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))
+            )
+          )
+        )
+      );
+    }
+  }
+}

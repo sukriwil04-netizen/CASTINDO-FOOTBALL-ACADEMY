@@ -25,25 +25,23 @@ export const ParentPortalLayout: React.FC = () => {
   const isMaxReached = currentCount >= 4;
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans selection:bg-[#1D4E89] selection:text-white">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white p-1 flex items-center justify-center shadow-lg shadow-emerald-500/20 border border-emerald-500/30 shrink-0">
-              <img
-                src="/logo.png"
-                alt="Castindo Football Academy"
-                className="w-full h-full object-contain"
-              />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Castindo Football Academy"
+              className="w-10 h-10 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-black tracking-tight text-base sm:text-lg text-white">
                   CASTINDO
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-bold text-emerald-400 bg-emerald-950/90 border border-emerald-800/80 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] sm:text-[11px] font-bold text-[#93C5FD] bg-[#0F2744]/90 border border-[#1C3D63]/80 px-2 py-0.5 rounded-md">
                   PORTAL WALI
                 </span>
               </div>
@@ -60,7 +58,7 @@ export const ParentPortalLayout: React.FC = () => {
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-bold rounded-lg transition-all shadow-sm ${
                 isMaxReached
                   ? 'bg-slate-800 text-slate-300 hover:text-white border border-slate-700'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-slate-950'
+                  : 'bg-[#1D4E89] hover:bg-[#163C6B] text-white'
               }`}
               title={
                 isMaxReached
@@ -85,10 +83,10 @@ export const ParentPortalLayout: React.FC = () => {
                 <img
                   src={currentUser.avatarUrl}
                   alt={currentUser?.name}
-                  className="w-8 h-8 rounded-full border border-emerald-500/50 object-cover"
+                  className="w-8 h-8 rounded-full border border-[#2B6CB0]/50 object-cover"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-full border border-emerald-500/50 bg-slate-800 text-emerald-400 flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-full border border-[#2B6CB0]/50 bg-slate-800 text-[#93C5FD] flex items-center justify-center font-bold text-xs">
                   {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
                 </div>
               )}
@@ -99,12 +97,12 @@ export const ParentPortalLayout: React.FC = () => {
                 <div className="flex items-center gap-1 text-[10px]">
                   {isPending ? (
                     <span className="text-amber-400 font-semibold flex items-center gap-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       Verifikasi
                     </span>
                   ) : (
-                    <span className="text-emerald-400 font-semibold flex items-center gap-0.5">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                    <span className="text-[#93C5FD] font-semibold flex items-center gap-0.5">
+                      <CheckCircle2 className="w-3 h-3 text-[#93C5FD]" />
                       Aktif
                     </span>
                   )}
@@ -151,7 +149,7 @@ export const ParentPortalLayout: React.FC = () => {
           <div className="flex items-center gap-4">
             <button
               onClick={() => setIsTermsOpen(true)}
-              className="hover:text-emerald-400 transition-colors"
+              className="hover:text-[#93C5FD] transition-colors"
             >
               Kebijakan Privasi & Ketentuan
             </button>
