@@ -198,10 +198,19 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
     }
   };
 
+  const isStaticProductionBuild = Boolean(
+    deployedBuild &&
+      deployedBuild.environment === 'production' &&
+      !deployedBuild.deploymentStatusReason
+  );
+  const isBuildVerified = Boolean(deployedBuild?.deploymentVerified || isStaticProductionBuild);
+
   const deploymentLabel = !deployedBuild
     ? 'Memeriksa server...'
-    : deployedBuild.deploymentStatusReason === 'verified_production_dist'
+    : deployedBuild.deploymentVerified
     ? 'Terverifikasi (dist/ produksi)'
+    : isStaticProductionBuild
+    ? 'Build Produksi (Hosting Statis)'
     : deployedBuild.deploymentStatusReason === 'mode_development'
     ? 'Mode Development (Vite Dev)'
     : deployedBuild.deploymentStatusReason === 'dist_not_built'
@@ -527,7 +536,7 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
             </span>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                deployedBuild?.deploymentVerified
+                isBuildVerified
                   ? 'bg-[#EEF4FB] border-[#C7D8EC] text-[#0F2744]'
                   : deployedBuild?.hasDistBuild && deployedBuild?.distMatchesSource
                   ? 'bg-sky-50 border-sky-200 text-sky-800'
@@ -536,6 +545,8 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
             >
               {deployedBuild?.deploymentVerified
                 ? 'Prod Verified'
+                : isStaticProductionBuild
+                ? 'Prod (Statis)'
                 : deployedBuild?.hasDistBuild && deployedBuild?.distMatchesSource
                 ? 'Dev • dist/ Siap'
                 : deployedBuild?.hasDistBuild
@@ -625,7 +636,7 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
 
         <div
           className={`p-3 rounded-xl border ${
-            deployedBuild?.deploymentVerified
+            isBuildVerified
               ? 'bg-[#EEF4FB]/70 border-[#C7D8EC] text-[#0F2744]'
               : 'bg-amber-50 border-amber-300 text-amber-950'
           }`}
@@ -634,7 +645,7 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
             Status Deployment Hosting
           </span>
           <p className="font-bold mt-1 flex items-center gap-1.5">
-            {deployedBuild?.deploymentVerified ? (
+            {isBuildVerified ? (
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#1D4E89]" />
             ) : (
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
@@ -642,7 +653,9 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
             <span>{deploymentLabel}</span>
           </p>
           <p className="text-[10px] opacity-80 mt-1">
-            Push notifikasi konsumen: Aktif (Real-time SSE + Firestore + SW) • Auto-deploy browser: via CLI/CI.
+            {isStaticProductionBuild
+              ? 'Sinkronisasi pembaruan: /version.json + Firestore + SW (Hosting Statis).'
+              : 'Push notifikasi konsumen: Aktif (Real-time SSE + Firestore + SW) • Auto-deploy browser: via CLI/CI.'}
           </p>
         </div>
 
@@ -678,7 +691,7 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
 
       {/* Explicit Warnings Section */}
       {(syncWarningMessage ||
-        (deployedBuild && !deployedBuild.deploymentVerified) ||
+        (deployedBuild && !isBuildVerified) ||
         isFirestoreVersionMismatch ||
         firestoreSyncState === 'uninitialized' ||
         firestoreSyncState === 'failed' ||
@@ -708,7 +721,7 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
             </div>
           )}
 
-          {deployedBuild && !deployedBuild.deploymentVerified && (
+          {deployedBuild && !isBuildVerified && (
             <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-300 text-amber-950 text-[11px] flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
