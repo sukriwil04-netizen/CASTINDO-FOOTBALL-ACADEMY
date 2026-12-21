@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
+import { useAppUpdate } from '../../hooks/useAppUpdate.ts';
 import { UserEditModal } from '../users/UserEditModal.tsx';
 import { ParentAuthModal } from '../auth/ParentAuthModal.tsx';
 
@@ -97,6 +98,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     pendingLinkRequestsCount,
     pendingIdentityRequestsCount,
   } = useData();
+  const {
+    currentVersion,
+    clientBuildFingerprint,
+    isUpdateAvailable,
+    isUpdating,
+  } = useAppUpdate();
   const [isEditUserOpen, setIsEditUserOpen] = useState(false);
   const [isParentAuthOpen, setIsParentAuthOpen] = useState(false);
 
@@ -526,6 +533,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>Keluar</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => handleNavClick('settings')}
+              className="mt-2 w-full flex items-center justify-between px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] text-[10px] text-[#A6BED8] hover:text-white transition-colors cursor-pointer"
+              title="Lihat detail versi dan status pembaruan website"
+            >
+              <span className="inline-flex items-center gap-1.5 font-mono truncate">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isUpdating
+                      ? 'bg-sky-400 animate-pulse'
+                      : isUpdateAvailable
+                      ? 'bg-[#F47721]'
+                      : 'bg-emerald-400'
+                  }`}
+                />
+                <span>
+                  v{currentVersion}
+                  {clientBuildFingerprint ? ` · #${clientBuildFingerprint.slice(0, 6)}` : ''}
+                </span>
+              </span>
+              <span
+                className={`font-semibold shrink-0 ml-2 ${
+                  isUpdating
+                    ? 'text-sky-300'
+                    : isUpdateAvailable
+                    ? 'text-[#FDBA74]'
+                    : 'text-emerald-300'
+                }`}
+              >
+                {isUpdating
+                  ? 'Memperbarui...'
+                  : isUpdateAvailable
+                  ? 'Update tersedia'
+                  : 'Versi terbaru'}
+              </span>
+            </button>
           </div>
         </div>
       </aside>

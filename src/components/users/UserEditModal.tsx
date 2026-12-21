@@ -459,7 +459,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             <label className="block font-bold text-gray-800 mb-1">Email Pengguna</label>
             <input
               type="email"
-              placeholder="Contoh: sukriwil04@gmail.com"
+              placeholder="Contoh: nama@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
@@ -472,13 +472,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               <label className="block font-bold text-gray-800 mb-1">
                 Peran / Jabatan (Role)
               </label>
-              {currentUser?.role === 'admin' ? (
+              {currentUser?.role === 'admin' &&
+              (activeUser?.role !== 'admin' ||
+                (currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL) ? (
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as UserRole)}
                   className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-bold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
-                  <option value="admin">Administrator (Akses Penuh)</option>
+                  {(currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL && (
+                    <option value="admin">Administrator (Akses Penuh)</option>
+                  )}
                   <option value="head_coach">Head Coach (Pelatih Utama)</option>
                   <option value="assistant_coach">Assistant Coach (Asisten Pelatih)</option>
                   <option value="parent">Wali Murid / Orang Tua</option>

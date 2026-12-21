@@ -462,15 +462,13 @@ function MainLayout({
 }
 
 function AppShell() {
-  const { currentUser, isAuthLoading } = useAuth();
+  const { isAuthLoading } = useAuth();
   const [publicView, setPublicView] = useState<'landing' | 'login' | 'register'>('landing');
-
-  const isOnPublicLandingPage = !isAuthLoading && !currentUser && publicView === 'landing';
 
   return (
     <DataProvider>
       <MainLayout publicView={publicView} setPublicView={setPublicView} />
-      <PWAStatusBanner allowUpdatePrompt={isOnPublicLandingPage} />
+      <PWAStatusBanner allowUpdatePrompt={!isAuthLoading} />
     </DataProvider>
   );
 }

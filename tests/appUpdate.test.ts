@@ -1143,16 +1143,124 @@ test('11. Same-SemVer build revision detection, SSE /api/app-version/events, and
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf-8');
   assert.match(rules, /allow get:\s*if configId in \['landingMedia', 'version'\]/);
 
-  // 5) Floating update notification only displays on public landing page, never inside logged-in portal
+  // 5) Floating update notification displays for ALL users (public landing, Admin, Coach, Parent/Wali)
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
   const bannerSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/pwa/PWAStatusBanner.tsx'),
     'utf-8'
   );
-  assert.match(appSrc, /isOnPublicLandingPage\s*=\s*!isAuthLoading\s*&&\s*!currentUser\s*&&\s*publicView\s*===\s*'landing'/);
-  assert.match(appSrc, /<PWAStatusBanner\s+allowUpdatePrompt=\{isOnPublicLandingPage\}\s*\/>/);
+  assert.match(appSrc, /<PWAStatusBanner\s+allowUpdatePrompt=\{!isAuthLoading\}\s*\/>/);
   assert.match(bannerSrc, /canDisplayPrompt\s*=\s*Boolean\(allowUpdatePrompt\s*&&\s*shouldShowNotification\)/);
+  assert.match(bannerSrc, /Pembaruan website tersedia/);
+  assert.match(bannerSrc, /Sedang memperbarui website\.\.\./);
+  assert.match(bannerSrc, /Perbarui Sekarang/);
+  assert.match(bannerSrc, /Nanti/);
 });
+
+test('12. Vercel cache headers, content-based Build ID stability, false-positive guard, and one-time update confirmation', async () => {
+  const { computeSourceSnapshot } = await import('../server/buildFingerprint.ts');
+  const { APPLIED_VERSION_KEY, consumeAppliedUpdateConfirmation } = await import(
+    '../src/utils/appUpdateEvaluator.ts'
+  );
+
+  // 1) vercel.json anti-cache headers & COOP preservation
+  const vercelCfg = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf-8')
+  );
+  const headerRules: Array<{ source: string; headers: Array<{ key: string; value: string }> }> =
+    vercelCfg.headers || [];
+  const hasHeader = (source: string, key: string, pattern: RegExp) =>
+    headerRules.some(
+      (r) =>
+        r.source === source &&
+        r.headers.some((h) => h.key.toLowerCase() === key.toLowerCase() && pattern.test(h.value))
+    );
+
+  assert.equal(hasHeader('/(.*)', 'Cross-Origin-Opener-Policy', /same-origin-allow-popups/), true);
+  for (const criticalPath of ['/', '/index.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/version.json']) {
+    assert.equal(
+      hasHeader(criticalPath, 'Cache-Control', /no-cache.*no-store.*must-revalidate/),
+      true,
+      `Expected anti-cache header on ${criticalPath}`
+    );
+  }
+  assert.equal(hasHeader('/assets/(.*)', 'Cache-Control', /immutable/), true);
+
+  // 2) Content-based Build ID ignores mtime-only changes (CI/Vercel git clone safety)
+  const isolatedSrc = fs.mkdtempSync(path.join(os.tmpdir(), 'castindo-fp-content-'));
+  try {
+    fs.writeFileSync(path.join(isolatedSrc, 'package.json'), '{"version":"2.1.0"}');
+    fs.mkdirSync(path.join(isolatedSrc, 'src'));
+    const fileA = path.join(isolatedSrc, 'src/demo.ts');
+    fs.writeFileSync(fileA, 'export const val = 1;\n');
+
+    const snap1 = computeSourceSnapshot(isolatedSrc, { useCache: false });
+    const future = new Date(Date.now() + 120_000);
+    fs.utimesSync(fileA, future, future);
+    const snapAfterTouch = computeSourceSnapshot(isolatedSrc, { useCache: false });
+    assert.equal(snapAfterTouch.fingerprint, snap1.fingerprint);
+
+    fs.writeFileSync(fileA, 'export const val = 2;\n');
+    const snapAfterEdit = computeSourceSnapshot(isolatedSrc, { useCache: false });
+    assert.notEqual(snapAfterEdit.fingerprint, snap1.fingerprint);
+  } finally {
+    fs.rmSync(isolatedSrc, { recursive: true, force: true });
+  }
+
+  // 3) Matching fingerprints with newer buildTime do NOT trigger false-positive updates
+  const sameFpNewTime = evaluateAppUpdateState({
+    currentVersion: '2.1.0',
+    deployedBuildVersion: '2.1.0',
+    clientBuildFingerprint: 'samehash1234',
+    clientBuildTime: '2026-12-20T01:00:00.000Z',
+    deployedBuildInfo: {
+      version: '2.1.0',
+      packageVersion: '2.1.0',
+      buildNumber: 20100,
+      buildTime: '2026-12-20T05:00:00.000Z',
+      buildFingerprint: 'samehash1234',
+      hasDistBuild: true,
+      hasServiceWorker: true,
+      distMatchesPackage: true,
+      distMatchesSource: true,
+      environment: 'production',
+      deploymentVerified: true,
+      deploymentStatusReason: 'verified_production_dist',
+      hostingAutoDeployIntegrated: false,
+      serverTime: '2026-12-20T05:00:00.000Z',
+    },
+    remoteManifest: {
+      version: '2.1.0',
+      releaseDate: '2026-12-20',
+      changelog: ['Stable'],
+      mandatory: false,
+    },
+    hasSwUpdate: false,
+  });
+  assert.equal(sameFpNewTime.hasBuildRevisionUpdate, false);
+  assert.equal(sameFpNewTime.isUpdateAvailable, false);
+  assert.equal(sameFpNewTime.shouldShowNotification, false);
+
+  // 4) One-time post-update confirmation clears marker immediately so it never loops
+  safeStorage.setItem(
+    APPLIED_VERSION_KEY,
+    JSON.stringify({ version: '2.1.0-build-abc123def456', appliedAt: '2026-12-21T06:00:00.000Z' })
+  );
+  const firstConfirm = consumeAppliedUpdateConfirmation('2.1.0', 'abc123def456');
+  assert.equal(firstConfirm?.version, '2.1.0');
+  const secondConfirm = consumeAppliedUpdateConfirmation('2.1.0', 'abc123def456');
+  assert.equal(secondConfirm, null);
+
+  // 5) AppUpdateManagementCard renders all 3 status labels cleanly
+  const cardSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/settings/AppUpdateManagementCard.tsx'),
+    'utf-8'
+  );
+  assert.match(cardSrc, /Website sudah menggunakan versi terbaru/);
+  assert.match(cardSrc, /Pembaruan website tersedia/);
+  assert.match(cardSrc, /Sedang memperbarui website\.\.\./);
+});
+
 
 
 

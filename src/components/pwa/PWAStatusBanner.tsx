@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Download,
   Info,
   RefreshCw,
@@ -88,9 +89,17 @@ export const PWAStatusBanner: React.FC<PWAStatusBannerProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-md w-auto rounded-xl bg-[#0F2744] text-slate-100 px-4 py-3 shadow-2xl border border-amber-400/70 flex items-start gap-2.5 text-xs print:hidden"
+          className={`fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-md w-auto rounded-xl px-4 py-3 shadow-2xl border flex items-start gap-2.5 text-xs print:hidden ${
+            updateFeedback.type === 'success'
+              ? 'bg-[#0F2744] text-emerald-50 border-emerald-400/70'
+              : 'bg-[#0F2744] text-slate-100 border-amber-400/70'
+          }`}
         >
-          <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          {updateFeedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          ) : (
+            <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          )}
           <div className="flex-1 leading-relaxed">{updateFeedback.text}</div>
           <button
             type="button"
@@ -104,26 +113,76 @@ export const PWAStatusBanner: React.FC<PWAStatusBannerProps> = ({
       )}
 
       {showCompactTrigger && (
-        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-1.5 rounded-xl bg-[#0F2744]/95 text-slate-50 px-2.5 py-1.5 shadow-xl border border-[#1D4E89]/75 backdrop-blur-md print:hidden">
-          <button
-            type="button"
-            onClick={() => setIsDialogExpanded(true)}
-            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white hover:text-[#BFDBFE] transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#1D4E89] shrink-0" />
-            <span>Pembaruan v{latestVersion}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsDialogExpanded(false);
-              dismissForLater();
-            }}
-            aria-label="Sembunyikan notifikasi pembaruan"
-            className="p-0.5 rounded-md text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+        <div
+          role="dialog"
+          aria-live="polite"
+          aria-label="Pembaruan website tersedia"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-sm rounded-2xl bg-[#0F2744]/95 text-slate-50 px-3.5 py-3 shadow-2xl border border-[#F47721]/55 backdrop-blur-md print:hidden space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsDialogExpanded(true)}
+              className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer group"
+            >
+              <div className="w-7 h-7 rounded-lg bg-[#F47721]/20 border border-[#F47721]/50 flex items-center justify-center shrink-0 mt-0.5">
+                {isUpdating ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-[#FDBA74] animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-[#FDBA74]" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-white leading-tight">
+                  {isUpdating ? 'Sedang memperbarui website...' : 'Pembaruan website tersedia'}
+                </p>
+                <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                  {isUpdating
+                    ? 'Mohon tunggu, versi terbaru sedang diaktifkan.'
+                    : `Tersedia versi website lebih baru (v${latestVersion}${
+                        isSameVersionBuildPatch && deployedBuild?.buildFingerprint
+                          ? ` • #${deployedBuild.buildFingerprint.slice(0, 6)}`
+                          : ''
+                      }).`}
+                </p>
+              </div>
+            </button>
+            {!isUpdating && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDialogExpanded(false);
+                  dismissForLater();
+                }}
+                aria-label="Tutup sementara notifikasi pembaruan"
+                className="p-1 rounded-md text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={() => {
+                setIsDialogExpanded(false);
+                dismissForLater();
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Nanti
+            </button>
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={applyUpdateNow}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D4E89] hover:bg-[#163C6B] text-white text-[11px] font-extrabold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3 h-3 ${isUpdating ? 'animate-spin' : ''}`} />
+              <span>{isUpdating ? 'Sedang memperbarui...' : 'Perbarui Sekarang'}</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -131,28 +190,30 @@ export const PWAStatusBanner: React.FC<PWAStatusBannerProps> = ({
         <div
           role="dialog"
           aria-live="polite"
-          aria-label="Notifikasi Pembaruan Aplikasi"
+          aria-label="Notifikasi Pembaruan Website"
           className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-md w-auto rounded-2xl bg-[#0F2744] text-slate-50 p-4 shadow-2xl border border-[#1D4E89]/80 space-y-3 print:hidden"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#1D4E89]/20 border border-[#1D4E89]/50 flex items-center justify-center shrink-0 mt-0.5">
-                {isApkDownloadFlow ? (
-                  <Download className="w-4 h-4 text-[#1D4E89]" />
+              <div className="w-8 h-8 rounded-lg bg-[#F47721]/20 border border-[#F47721]/50 flex items-center justify-center shrink-0 mt-0.5">
+                {isUpdating ? (
+                  <RefreshCw className="w-4 h-4 text-[#FDBA74] animate-spin" />
+                ) : isApkDownloadFlow ? (
+                  <Download className="w-4 h-4 text-[#FDBA74]" />
                 ) : (
-                  <Sparkles className="w-4 h-4 text-[#1D4E89]" />
+                  <Sparkles className="w-4 h-4 text-[#FDBA74]" />
                 )}
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs sm:text-sm font-extrabold text-white">
-                    {isMandatory
-                      ? 'Pembaruan Penting Tersedia'
-                      : isSameVersionBuildPatch
-                      ? 'Pembaruan Perbaikan Tersedia'
-                      : 'Pembaruan Aplikasi Tersedia'}
+                    {isUpdating
+                      ? 'Sedang memperbarui website...'
+                      : isMandatory
+                      ? 'Pembaruan website penting tersedia'
+                      : 'Pembaruan website tersedia'}
                   </p>
-                  <span className="px-2 py-0.5 rounded-md bg-[#1D4E89]/20 border border-[#3B74B5]/40 text-[#BFDBFE] font-mono tabular-nums text-[11px] font-bold">
+                  <span className="px-2 py-0.5 rounded-md bg-[#1D4E89]/30 border border-[#3B74B5]/50 text-[#BFDBFE] font-mono tabular-nums text-[11px] font-bold">
                     v{latestVersion}
                     {isSameVersionBuildPatch && deployedBuild?.buildFingerprint
                       ? ` (#${deployedBuild.buildFingerprint.slice(0, 6)})`
@@ -160,7 +221,7 @@ export const PWAStatusBanner: React.FC<PWAStatusBannerProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  Versi Anda:{' '}
+                  Terdapat versi website yang lebih baru. Versi Anda saat ini:{' '}
                   <span className="font-mono tabular-nums text-slate-200">v{currentVersion}</span>
                   {releaseDate ? (
                     <span> • Rilis {formatIndonesianDate(releaseDate, 'short')}</span>
@@ -302,7 +363,7 @@ export const PWAStatusBanner: React.FC<PWAStatusBannerProps> = ({
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1D4E89] hover:bg-[#163C6B] text-white text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
-                    <span>{isUpdating ? 'Memperbarui...' : 'Perbarui Sekarang'}</span>
+                    <span>{isUpdating ? 'Sedang memperbarui website...' : 'Perbarui Sekarang'}</span>
                   </button>
                 </>
               )}

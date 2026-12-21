@@ -171,7 +171,7 @@ test('Skenario 5: Akun parent tanpa requestedRole maupun yang ditolak di tab Pel
   assert.equal(mismatch.allowed, false);
   assert.equal(mismatch.reason, 'not_registered_as_coach');
   assert.match(mismatch.errorMessage || '', /belum terdaftar atau belum disetujui sebagai akun Pelatih/i);
-  assert.match(mismatch.errorMessage || '', /sukriwil04@gmail\.com/i);
+  assert.doesNotMatch(mismatch.errorMessage || '', /sukriwil04@gmail\.com/i);
 
   const rejectedCoach = makeUser({
     id: 'coach-rejected',
@@ -185,7 +185,8 @@ test('Skenario 5: Akun parent tanpa requestedRole maupun yang ditolak di tab Pel
   const rejectedMismatch = validateLoginTabAccess(rejectedCoach, 'coach');
   assert.equal(rejectedMismatch.allowed, false);
   assert.equal(rejectedMismatch.reason, 'coach_rejected');
-  assert.match(rejectedMismatch.errorMessage || '', /sukriwil04@gmail\.com/i);
+  assert.match(rejectedMismatch.errorMessage || '', /Administrator Akademi/i);
+  assert.doesNotMatch(rejectedMismatch.errorMessage || '', /sukriwil04@gmail\.com/i);
 
   // Keamanan: pemilihan tab Pelatih tidak pernah menaikkan role parent menjadi head_coach
   assert.equal(ordinaryParent.role, 'parent');
@@ -207,17 +208,29 @@ test('Skenario 6: Login Admin melalui tab Admin diizinkan; akun Pelatih/Parent d
     status: 'approved',
   });
 
+  const secondAdmin = makeUser({
+    id: 'admin-2',
+    name: 'Administrator Akademi 2',
+    email: 'admin.cfa2@gmail.com',
+    role: 'admin',
+    status: 'approved',
+  });
+
   assert.equal(getPreferredRoleForLoginTab('admin'), undefined);
   assert.equal(validateLoginTabAccess(admin, 'admin').allowed, true);
+  assert.equal(validateLoginTabAccess(secondAdmin, 'admin').allowed, true);
   assert.equal(resolvePostAuthPortal(admin), 'admin_portal');
+  assert.equal(resolvePostAuthPortal(secondAdmin), 'admin_portal');
   assert.equal(getDefaultNavTabForUser(admin), 'dashboard');
+  assert.equal(getDefaultNavTabForUser(secondAdmin, 'verification'), 'verification');
   assert.equal(getDefaultNavTabForUser(admin, 'verification'), 'verification');
   assert.equal(getDefaultNavTabForUser(admin, 'registration'), 'registration');
 
   const coachOnAdminTab = validateLoginTabAccess(coach, 'admin');
   assert.equal(coachOnAdminTab.allowed, false);
   assert.equal(coachOnAdminTab.reason, 'non_admin');
-  assert.match(coachOnAdminTab.errorMessage || '', /sukriwil04@gmail\.com/i);
+  assert.match(coachOnAdminTab.errorMessage || '', /Super Administrator CFA/i);
+  assert.doesNotMatch(coachOnAdminTab.errorMessage || '', /sukriwil04@gmail\.com/i);
 
   // Pelatih tidak mendapat tab khusus admin meski param URL memintanya
   assert.equal(getDefaultNavTabForUser(coach, 'verification'), 'dashboard');

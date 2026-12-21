@@ -51,7 +51,7 @@ export function validateLoginTabAccess(
       return {
         allowed: false,
         reason: 'non_admin',
-        errorMessage: `Akun Google (${user.email}) bukan akun Administrator Utama (sukriwil04@gmail.com). Silakan masuk dengan akun Google Administrator atau pilih tab Pelatih / Wali Murid.`,
+        errorMessage: `Akun Google (${user.email}) belum terdaftar atau tidak memiliki izin akses Administrator. Hanya akun yang telah didaftarkan oleh Super Administrator CFA yang dapat masuk ke portal ini.`,
       };
     }
     return { allowed: true };
@@ -74,14 +74,14 @@ export function validateLoginTabAccess(
       return {
         allowed: false,
         reason: 'coach_rejected',
-        errorMessage: `Permohonan akun pelatih untuk (${user.email}) belum disetujui atau ditolak oleh Administrator. Silakan hubungi Administrator Akademi (sukriwil04@gmail.com).`,
+        errorMessage: `Permohonan akun pelatih untuk (${user.email}) belum disetujui atau ditolak oleh Administrator. Silakan hubungi Administrator Akademi untuk informasi lebih lanjut.`,
       };
     }
 
     return {
       allowed: false,
       reason: 'not_registered_as_coach',
-      errorMessage: `Akun Google (${user.email}) belum terdaftar atau belum disetujui sebagai akun Pelatih. Untuk keamanan akses, sesi login melalui tab Pelatih dihentikan. Silakan hubungi Administrator Akademi (sukriwil04@gmail.com) atau gunakan tab Wali Murid.`,
+      errorMessage: `Akun Google (${user.email}) belum terdaftar atau belum disetujui sebagai akun Pelatih. Untuk keamanan akses, sesi login melalui tab Pelatih dihentikan. Silakan hubungi Administrator Akademi atau gunakan tab Wali Murid.`,
     };
   }
 

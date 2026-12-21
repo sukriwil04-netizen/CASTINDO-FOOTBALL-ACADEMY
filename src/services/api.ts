@@ -91,12 +91,29 @@ function isStartingServerHtml(contentType: string, textSnippet: string): boolean
   return /Starting Server\.\.\.|<title>\s*Starting Server/i.test(textSnippet);
 }
 
+function isTransientProxyGateway(
+  status: number,
+  contentType: string,
+  textSnippet: string
+): boolean {
+  if (isStartingServerHtml(contentType, textSnippet)) return true;
+  if (status === 502 || status === 503 || status === 504) {
+    return (
+      contentType.toLowerCase().includes('text/html') ||
+      /502 Bad Gateway|503 Service (?:Temporarily )?Unavailable|504 Gateway Time-?out/i.test(
+        textSnippet
+      )
+    );
+  }
+  return false;
+}
+
 async function fetchWithColdStartRetry(
   input: RequestInfo | URL,
   init: RequestInit = {},
-  maxRetries = 3
+  maxRetries = 4
 ): Promise<Response> {
-  const retryDelaysMs = [700, 1400, 2200];
+  const retryDelaysMs = [700, 1400, 2200, 3000];
   let attempt = 0;
 
   while (true) {
@@ -174,9 +191,16 @@ export async function parseApiResponse<T = any>(
       throw errorObj;
     }
     const textSnippet = await res.text().catch(() => '');
-    if (isStartingServerHtml(contentType, textSnippet)) {
-      console.warn('[API Cold Start] Backend server is still booting...');
-      throw new Error('Server aplikasi sedang bersiap. Silakan tunggu beberapa detik.');
+    if (isTransientProxyGateway(res.status, contentType, textSnippet)) {
+      console.warn(
+        `[API Cold Start] Backend server temporarily unavailable (HTTP ${res.status}).`
+      );
+      const transientError = new Error(
+        'Server aplikasi sedang bersiap atau memuat ulang. Silakan tunggu beberapa detik.'
+      );
+      (transientError as any).status = res.status;
+      (transientError as any).isTransient = true;
+      throw transientError;
     }
     console.error(`[API HTTP ${res.status}] Expected JSON, received ${contentType}:`, textSnippet.slice(0, 200));
     throw new Error(
@@ -190,7 +214,7 @@ export async function parseApiResponse<T = any>(
       console.warn('[API Cold Start] Received server boot interstitial page; retrying or falling back.');
       throw new Error('Server aplikasi sedang bersiap. Silakan tunggu beberapa detik.');
     }
-    console.error(`[API Non-JSON Response] Content-Type: ${contentType}`, textSnippet.slice(0, 200));
+    console.warn(`[API Non-JSON Response] Content-Type: ${contentType}`, textSnippet.slice(0, 200));
     throw new Error(
       'Server tidak mengembalikan respons data JSON yang valid. Pastikan rute API backend terhubung.'
     );

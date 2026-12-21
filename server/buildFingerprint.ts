@@ -89,7 +89,10 @@ export function computeSourceSnapshot(
     try {
       const stat = fs.statSync(file);
       const rel = path.relative(resolvedBase, file).replace(/\\/g, '/');
-      hash.update(`${rel}:${stat.size}:${Math.floor(stat.mtimeMs)}\n`);
+      const content = fs.readFileSync(file);
+      hash.update(`${rel}:${content.byteLength}\n`);
+      hash.update(content);
+      hash.update('\n');
       if (stat.mtimeMs > latestMtimeMs) {
         latestMtimeMs = stat.mtimeMs;
       }

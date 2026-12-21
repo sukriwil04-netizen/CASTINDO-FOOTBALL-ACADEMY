@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
+import { MASTER_ADMIN_EMAIL } from '../services/firestoreDb.ts';
 import { User, Team, MotorTest } from '../types/database.ts';
 import { formatIndonesianDate } from '../utils/formatters.ts';
 import { UserEditModal } from '../components/users/UserEditModal.tsx';
@@ -788,15 +789,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                             : `Tim: ${teamLabel}${inv.phone ? ` • ${inv.phone}` : ''}`}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setInviteToRevoke(inv)}
-                        className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0 cursor-pointer"
-                        title="Batalkan Undangan"
-                        aria-label={`Batalkan undangan ${inv.name}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {(inv.role !== 'admin' ||
+                        (currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL) && (
+                        <button
+                          type="button"
+                          onClick={() => setInviteToRevoke(inv)}
+                          className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0 cursor-pointer"
+                          title="Batalkan Undangan"
+                          aria-label={`Batalkan undangan ${inv.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}

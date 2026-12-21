@@ -442,6 +442,61 @@ export const AppUpdateManagementCard: React.FC<AppUpdateManagementCardProps> = (
         </div>
       </div>
 
+      {/* Clear 3-State Website Version Status Indicator (Visible to Admin, Coach & Parent) */}
+      <div
+        role="status"
+        aria-live="polite"
+        className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+          isUpdating
+            ? 'bg-sky-50 border-sky-300 text-sky-950'
+            : isUpdateAvailable
+            ? 'bg-amber-50 border-amber-300 text-amber-950'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          {isUpdating ? (
+            <RefreshCw className="w-4 h-4 text-sky-700 animate-spin shrink-0 mt-0.5" />
+          ) : isUpdateAvailable ? (
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          )}
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-extrabold leading-tight">
+              {isUpdating
+                ? 'Sedang memperbarui website...'
+                : isUpdateAvailable
+                ? 'Pembaruan website tersedia'
+                : 'Website sudah menggunakan versi terbaru'}
+            </p>
+            <p className="text-[11px] opacity-90 leading-snug">
+              Versi: <span className="font-mono font-bold">v{currentVersion}</span>
+              {' • '}Build ID:{' '}
+              <span className="font-mono font-bold">
+                {(clientBuildFingerprint || deployedBuild?.buildFingerprint || 'dev').slice(0, 8)}
+              </span>
+              {' • '}Deploy terakhir: {formatBuildTimeDisplay(deployedBuild?.buildTime || buildTime)}
+              {isUpdateAvailable && !isUpdating ? (
+                <span className="block sm:inline sm:before:content-['•_'] font-semibold mt-0.5 sm:mt-0">
+                  Versi lebih baru tersedia: v{latestVersion}
+                </span>
+              ) : null}
+            </p>
+          </div>
+        </div>
+        {isUpdateAvailable && !isUpdating && (
+          <button
+            type="button"
+            onClick={applyUpdateNow}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D4E89] hover:bg-[#0F2744] text-white text-[11px] font-bold transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Perbarui Sekarang</span>
+          </button>
+        )}
+      </div>
+
       {/* Primary Status Cards: Client vs Hosting Build vs Release Manifest */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">

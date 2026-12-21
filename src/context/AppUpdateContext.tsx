@@ -30,6 +30,7 @@ import {
   applySafeAppUpdate,
   clearSnoozedUpdate,
   clearStaticAssetCachesOnly,
+  consumeAppliedUpdateConfirmation,
   evaluateAppUpdateState,
   getSnoozedUpdate,
   isFirestoreSaveInProgress,
@@ -233,24 +234,54 @@ export const AppUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         const [latest, buildInfo, androidRes] = await Promise.all([
-          api.getAppVersion(),
+          api.getAppVersion().catch(() => null),
           api.getDeployedBuildInfo().catch(() => null),
           api.getAndroidUpdateManifest().catch(() => null),
         ]);
 
-        const resolvedBuild = buildInfo || latest.deployedBuild || null;
+        const resolvedBuild = buildInfo || latest?.deployedBuild || null;
         if (resolvedBuild) {
           setDeployedBuild(resolvedBuild);
         }
-        setRemoteManifest(latest);
+
+        const effectiveManifest: AppVersionManifest | null =
+          latest ||
+          (resolvedBuild
+            ? {
+                version: resolvedBuild.version,
+                buildNumber: resolvedBuild.buildNumber || versionToBuildNumber(resolvedBuild.version),
+                releaseDate: (resolvedBuild.buildTime || new Date().toISOString()).slice(0, 10),
+                changelog: [],
+                mandatory: false,
+                updatedBy: 'Hosting Build',
+                updatedAt: resolvedBuild.buildTime || new Date().toISOString(),
+              }
+            : null);
+
+        if (latest) {
+          setRemoteManifest(latest);
+        } else if (effectiveManifest) {
+          setRemoteManifest((prev) => {
+            if (!prev || isNewerVersion(effectiveManifest.version, prev.version)) {
+              return effectiveManifest;
+            }
+            return prev;
+          });
+        }
+
         if (androidRes) {
           setAndroidManifest(androidRes);
         }
-        setLastCheckedAt(new Date());
+
+        if (latest || resolvedBuild || androidRes) {
+          setLastCheckedAt(new Date());
+        } else if (reason === 'manual') {
+          setCheckError('Tidak dapat memeriksa informasi versi dari server maupun /version.json.');
+        }
 
         const previewEval = evaluateAppUpdateState({
           currentVersion: CLIENT_APP_VERSION,
-          remoteManifest: latest,
+          remoteManifest: latest || effectiveManifest,
           deployedBuildInfo: resolvedBuild,
           deployedBuildVersion: resolvedBuild?.version ?? null,
           clientBuildTime: clientBuildIdentity.buildTime,
@@ -267,7 +298,7 @@ export const AppUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setSnoozedVersion(null);
         }
 
-        return latest;
+        return latest || effectiveManifest;
       } catch (err: any) {
         if (reason === 'manual') {
           setCheckError(err?.message || 'Tidak dapat memeriksa pembaruan server.');
@@ -414,8 +445,22 @@ export const AppUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     window.addEventListener('offline', handleOffline);
     window.addEventListener(APP_VERSION_PUBLISHED_EVENT, handlePublishedEvent);
 
+    // Surface one-time confirmation banner after a user-triggered update reload completes
+    const appliedConfirm = consumeAppliedUpdateConfirmation(
+      CLIENT_APP_VERSION,
+      clientBuildIdentity.buildFingerprint
+    );
+    if (appliedConfirm) {
+      setUpdateFeedback({
+        type: 'success',
+        text: `Website berhasil diperbarui ke versi terbaru (v${appliedConfirm.version}).`,
+      });
+    }
+
     // Real-time SSE listener so connected browsers/PWAs receive update alerts immediately
-    // whenever source files, builds, or release manifests change on the server.
+    // whenever source files, builds, or release manifests change on the Express server.
+    // On static hosts (e.g. Vercel) where SSE is unavailable, close gracefully after error
+    // and rely on /version.json polling + visibility checks + Firestore appConfig/version.
     let eventSource: EventSource | null = null;
     if (typeof EventSource !== 'undefined') {
       try {
@@ -423,6 +468,19 @@ export const AppUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         eventSource.addEventListener('version_update', () => {
           void checkForUpdates('server_push');
         });
+        eventSource.onerror = () => {
+          if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+            eventSource = null;
+          } else if (eventSource && !window.location.hostname.includes('run.app') && !window.location.hostname.includes('localhost')) {
+            // Static host (e.g. Vercel) returns non-SSE/404; stop retrying repeatedly
+            try {
+              eventSource.close();
+            } catch {
+              // ignore close errors
+            }
+            eventSource = null;
+          }
+        };
       } catch {
         // Fallback polling & focus listeners remain active if EventSource fails
       }

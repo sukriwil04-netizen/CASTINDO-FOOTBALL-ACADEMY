@@ -350,10 +350,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <div>
                 <strong className="text-amber-400 flex items-center gap-1.5 font-bold mb-1">
                   <Shield className="w-3.5 h-3.5 text-amber-400" />
-                  Portal Administrator Utama CFA
+                  Administrator Portal CFA
                 </strong>
                 <p className="text-slate-300 leading-relaxed">
-                  Masuk menggunakan akun Google resmi Administrator (<span className="font-mono text-amber-300">sukriwil04@gmail.com</span>) untuk mengelola atlet, verifikasi pelatih, dan database Firebase terpusat.
+                  Selamat datang di portal administrator CASTINDO Football Academy. Silakan masuk menggunakan akun Google yang telah terdaftar dan memiliki izin akses Administrator.
                 </p>
               </div>
             ) : activeTab === 'parent' ? (
@@ -530,7 +530,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <GoogleLogo />
                     <span>
                       {activeTab === 'admin'
-                        ? 'Masuk Admin dengan Google (sukriwil04@gmail.com)'
+                        ? 'Masuk dengan Google'
                         : activeTab === 'coach'
                         ? 'Masuk Pelatih dengan Akun Google'
                         : 'Masuk Wali Murid dengan Akun Google'}
@@ -571,8 +571,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <div className="mt-6 pt-4 border-t border-slate-800 text-center text-xs text-slate-400">
             {activeTab === 'admin' ? (
               <p className="text-slate-400">
-                Akses Administrator Utama otomatis aktif saat login dengan email Google{' '}
-                <span className="font-mono text-amber-400">sukriwil04@gmail.com</span>.
+                Akses Administrator hanya diberikan kepada akun Google yang telah didaftarkan dan memiliki izin akses resmi oleh Super Administrator CFA.
               </p>
             ) : activeTab === 'parent' ? (
               <>
@@ -632,8 +631,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Aplikasi menggunakan autentikasi Google resmi yang terhubung dengan Firebase sehingga Anda tidak perlu menghafal kata sandi terpisah dan data selalu sama di HP maupun Laptop.
             </p>
             <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-1">
-              <p className="font-semibold text-white">Kontak Bantuan Administrator:</p>
-              <p className="text-emerald-400 font-mono">sukriwil04@gmail.com</p>
+              <p className="font-semibold text-white">Bantuan Aktivasi Akun:</p>
+              <p className="text-slate-300 leading-relaxed">
+                Hubungi Super Administrator atau pengurus resmi Castindo Football Academy untuk pendaftaran maupun pemulihan izin akses akun Google Anda.
+              </p>
             </div>
             <button
               onClick={() => setIsHelpOpen(false)}

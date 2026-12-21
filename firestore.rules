@@ -1021,8 +1021,15 @@ service cloud.firestore {
         request.auth.token.email is string &&
         resource.data.email == request.auth.token.email.lower()
       );
-      allow create, update: if isAdmin() && isValidId(inviteId) && isValidStaffInvite(incoming());
-      allow delete: if isAdmin() && isValidId(inviteId);
+      allow create: if isValidId(inviteId) && isValidStaffInvite(incoming()) && (
+        isBootstrappedAdmin() || (isAdmin() && incoming().role != 'admin')
+      );
+      allow update: if isValidId(inviteId) && isValidStaffInvite(incoming()) && (
+        isBootstrappedAdmin() || (isAdmin() && existing().role != 'admin' && incoming().role != 'admin')
+      );
+      allow delete: if isValidId(inviteId) && (
+        isBootstrappedAdmin() || (isAdmin() && existing().role != 'admin')
+      );
     }
 
     match /users/{uid} {

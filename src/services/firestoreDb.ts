@@ -1616,6 +1616,14 @@ export const firestoreDb = {
         ? data.role
         : 'head_coach';
 
+    const callerIsMasterAdmin =
+      (auth.currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+    if (role === 'admin' && !callerIsMasterAdmin) {
+      throw new Error(
+        'Hanya Super Administrator yang dapat mendaftarkan akun Administrator baru.'
+      );
+    }
+
     const sanitizedLinkedPlayerIds =
       role === 'parent' && Array.isArray(data.linkedPlayerIds)
         ? Array.from(
@@ -1750,6 +1758,17 @@ export const firestoreDb = {
         ? { ...updates, role: 'admin', status: 'approved' }
         : updates;
 
+      if (
+        !callerIsMasterAdmin &&
+        safeUpdates.role !== undefined &&
+        safeUpdates.role !== existing.role &&
+        (safeUpdates.role === 'admin' || existing.role === 'admin')
+      ) {
+        throw new Error(
+          'Hanya Super Administrator yang dapat memberikan atau mencabut hak akses Administrator.'
+        );
+      }
+
       const merged = cleanObject(
         {
           ...existing,
@@ -1788,15 +1807,6 @@ export const firestoreDb = {
             },
             { merge: true }
           );
-        } else if (existing.role !== 'admin' && targetEmail) {
-          // Non-bootstrapped admin cannot write /admins/{otherUid} directly; issue verified invite for auto-activation
-          await this.createStaffInvite({
-            email: targetEmail,
-            name: merged.name || existing.name || 'Administrator',
-            role: 'admin',
-            assignedTeamId: merged.assignedTeamId || 'all',
-            phone: merged.phone || existing.phone || '',
-          });
         }
       } else if (merged.role === 'parent') {
         await deleteDoc(doc(db, 'staff', id)).catch(() => {});

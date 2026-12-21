@@ -79,3 +79,41 @@ test('AdminCreateAccountModal, UserEditModal, and SettingsView expose Admin, Wal
   assert.ok(settingsSource.includes("'Wali Murid'"));
   assert.ok(settingsSource.includes("'Administrator'"));
 });
+
+test('Administrator login page is universal, exposes no hardcoded email, and enforces superadmin-only admin invites', () => {
+  const loginSource = read('src/views/public/LoginView.tsx');
+  const routingSource = read('src/utils/authRoleRouting.ts');
+  const rules = read('firestore.rules');
+  const dbSource = read('src/services/firestoreDb.ts');
+  const createModalSource = read('src/components/users/AdminCreateAccountModal.tsx');
+
+  // LoginView universal multi-admin copy
+  assert.ok(loginSource.includes('Administrator Portal CFA'));
+  assert.ok(
+    loginSource.includes(
+      'Selamat datang di portal administrator CASTINDO Football Academy. Silakan masuk menggunakan akun Google yang telah terdaftar dan memiliki izin akses Administrator.'
+    )
+  );
+  assert.ok(loginSource.includes("'Masuk dengan Google'"));
+  assert.ok(!loginSource.includes('sukriwil04@gmail.com'));
+  assert.ok(!routingSource.includes('sukriwil04@gmail.com'));
+
+  // Superadmin-only admin invite creation / update / delete
+  assert.ok(rules.includes("isBootstrappedAdmin() || (isAdmin() && incoming().role != 'admin')"));
+  assert.ok(
+    rules.includes(
+      "isBootstrappedAdmin() || (isAdmin() && existing().role != 'admin' && incoming().role != 'admin')"
+    )
+  );
+  assert.ok(rules.includes("isBootstrappedAdmin() || (isAdmin() && existing().role != 'admin')"));
+  assert.ok(
+    dbSource.includes('Hanya Super Administrator yang dapat mendaftarkan akun Administrator baru.')
+  );
+  assert.ok(
+    dbSource.includes(
+      'Hanya Super Administrator yang dapat memberikan atau mencabut hak akses Administrator.'
+    )
+  );
+  assert.ok(createModalSource.includes('Khusus Super Admin'));
+});
+

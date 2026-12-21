@@ -99,6 +99,58 @@ export function clearSnoozedUpdate(): void {
   safeStorage.removeItem(SNOOZED_UPDATE_KEY);
 }
 
+export interface AppliedUpdateConfirmation {
+  version: string;
+  appliedAt: string;
+}
+
+/**
+ * Reads and clears the one-time applied update marker after reload so the user
+ * receives a single confirmation banner without repeating notifications.
+ */
+export function consumeAppliedUpdateConfirmation(
+  currentVersion: string = CLIENT_APP_VERSION,
+  currentBuildFingerprint?: string | null
+): AppliedUpdateConfirmation | null {
+  try {
+    const raw = safeStorage.getItem(APPLIED_VERSION_KEY);
+    if (!raw) return null;
+    safeStorage.removeItem(APPLIED_VERSION_KEY);
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.version !== 'string' || !parsed.version.trim()) {
+      return null;
+    }
+
+    const marker = parsed.version.trim();
+    const fp = (currentBuildFingerprint || '').trim();
+    const displayVersion = marker.includes('-build-')
+      ? marker.split('-build-')[0] || currentVersion
+      : marker.startsWith('sw-')
+      ? currentVersion
+      : marker;
+
+    // Only confirm when the client isn't obviously behind a different explicit target build hash
+    if (marker.includes('-build-') && fp) {
+      const targetFp = marker.split('-build-')[1] || '';
+      if (targetFp && targetFp !== fp) {
+        return null;
+      }
+    }
+
+    return {
+      version: displayVersion,
+      appliedAt:
+        typeof parsed.appliedAt === 'string' && parsed.appliedAt
+          ? parsed.appliedAt
+          : new Date().toISOString(),
+    };
+  } catch {
+    safeStorage.removeItem(APPLIED_VERSION_KEY);
+    return null;
+  }
+}
+
 /**
  * Evaluates whether the Release Manifest, deployed hosting build, and running client are aligned.
  */
@@ -185,8 +237,10 @@ export function evaluateAppUpdateState(params: {
     ? Date.parse(params.deployedBuildInfo.buildTime)
     : Number.NaN;
   const clientBuildMs = params.clientBuildTime ? Date.parse(params.clientBuildTime) : Number.NaN;
+  const hasFingerprintMatch = Boolean(deployedFp && clientFp && deployedFp === clientFp);
   const hasBuildTimeAdvance = Boolean(
-    deployedBuildVersion &&
+    !hasFingerprintMatch &&
+      deployedBuildVersion &&
       compareSemver(deployedBuildVersion, currentVersion) === 0 &&
       Number.isFinite(deployedBuildMs) &&
       Number.isFinite(clientBuildMs) &&

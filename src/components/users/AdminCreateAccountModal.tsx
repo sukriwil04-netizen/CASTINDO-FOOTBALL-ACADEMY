@@ -16,6 +16,7 @@ import {
 import { User, UserRole } from '../../types/database.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
+import { MASTER_ADMIN_EMAIL } from '../../services/firestoreDb.ts';
 import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 type AccountCategory = 'admin' | 'coach' | 'parent';
@@ -40,10 +41,14 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
   initialCategory = 'coach',
   onSuccess,
 }) => {
-  const { createUser, usersList, staffInvitesList } = useAuth();
+  const { currentUser, createUser, usersList, staffInvitesList } = useAuth();
   const { teams, activePlayers } = useData();
+  const isSuperAdmin =
+    (currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
 
-  const [category, setCategory] = useState<AccountCategory>(initialCategory);
+  const [category, setCategory] = useState<AccountCategory>(
+    initialCategory === 'admin' && !isSuperAdmin ? 'coach' : initialCategory
+  );
   const [coachRole, setCoachRole] = useState<'head_coach' | 'assistant_coach'>('head_coach');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -59,7 +64,7 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
 
   useEffect(() => {
     if (isOpen) {
-      setCategory(initialCategory);
+      setCategory(initialCategory === 'admin' && !isSuperAdmin ? 'coach' : initialCategory);
       setCoachRole('head_coach');
       setName('');
       setEmail('');
@@ -230,18 +235,23 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
             <div className="grid grid-cols-3 gap-2.5">
               {categoryCards.map((card) => {
                 const active = category === card.key;
+                const locked = card.key === 'admin' && !isSuperAdmin;
                 return (
                   <button
                     key={card.key}
                     type="button"
+                    disabled={locked}
                     onClick={() => {
+                      if (locked) return;
                       setCategory(card.key);
                       setErrorMsg(null);
                     }}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#EEF4FB] border-[#1D4E89] text-[#0F2744] ring-1 ring-[#1D4E89]'
-                        : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100'
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      locked
+                        ? 'bg-gray-50 border-gray-200 text-gray-400 opacity-60 cursor-not-allowed'
+                        : active
+                        ? 'bg-[#EEF4FB] border-[#1D4E89] text-[#0F2744] ring-1 ring-[#1D4E89] cursor-pointer'
+                        : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100 cursor-pointer'
                     }`}
                   >
                     <div
@@ -253,7 +263,7 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
                     </div>
                     <p className="font-bold text-xs leading-tight">{card.label}</p>
                     <p className="text-[10px] text-gray-500 mt-0.5 leading-snug">
-                      {card.subtitle}
+                      {locked ? 'Khusus Super Admin' : card.subtitle}
                     </p>
                   </button>
                 );
