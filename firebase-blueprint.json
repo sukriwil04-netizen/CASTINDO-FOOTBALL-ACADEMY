@@ -7,6 +7,7 @@
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "staffInviteId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["uid", "email", "createdAt"]
@@ -27,14 +28,17 @@
     },
     "StaffInvite": {
       "title": "StaffInvite",
-      "description": "Admin-issued pre-authorization invite allowing a coach email to claim staff access on login.",
+      "description": "Admin-issued pre-authorization invite allowing an admin, coach, or parent email to claim their assigned role on Google login.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "name": { "type": "string", "maxLength": 120 },
-        "role": { "type": "string", "enum": ["admin", "head_coach", "assistant_coach"] },
+        "role": { "type": "string", "enum": ["admin", "head_coach", "assistant_coach", "parent"] },
         "assignedTeamId": { "type": "string", "maxLength": 64 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "relationship": { "type": "string", "maxLength": 40 },
+        "linkedPlayerIds": { "type": "array" },
         "createdByUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "maxLength": 64 }
       },

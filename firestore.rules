@@ -152,6 +152,16 @@ service cloud.firestore {
         get(/databases/$(database)/documents/staffInvites/$(inviteId)).data.role == expectedRole;
     }
 
+    function hasMatchingParentInviteForPlayer(playerId) {
+      return isVerifiedUser() &&
+        isValidId(playerId) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'staffInviteId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+        hasMatchingStaffInvite(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.staffInviteId, 'parent') &&
+        'linkedPlayerIds' in get(/databases/$(database)/documents/staffInvites/$(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.staffInviteId)).data &&
+        playerId in get(/databases/$(database)/documents/staffInvites/$(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.staffInviteId)).data.linkedPlayerIds;
+    }
+
     function isNonEmptyString(val, maxLen) {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
@@ -173,9 +183,10 @@ service cloud.firestore {
     // =========================================================
     function isValidAdminMarker(data) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'staffInviteId', 'createdAt']) &&
         isValidId(data.uid) &&
         isNonEmptyString(data.email, 160) &&
+        isOptionalString(data, 'staffInviteId', 128) &&
         (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
     }
 
@@ -192,12 +203,23 @@ service cloud.firestore {
 
     function isValidStaffInvite(data) {
       return data.keys().hasAll(['id', 'email', 'name', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'email', 'name', 'role', 'assignedTeamId', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'email', 'name', 'role', 'assignedTeamId',
+          'phone', 'relationship', 'linkedPlayerIds',
+          'createdByUid', 'createdAt'
+        ]) &&
         isValidId(data.id) &&
         isNonEmptyString(data.email, 160) &&
         isNonEmptyString(data.name, 120) &&
-        data.role in ['admin', 'head_coach', 'assistant_coach'] &&
+        data.role in ['admin', 'head_coach', 'assistant_coach', 'parent'] &&
         isOptionalString(data, 'assignedTeamId', 64) &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'relationship', 40) &&
+        (!('linkedPlayerIds' in data) || (
+          data.linkedPlayerIds is list &&
+          data.linkedPlayerIds.size() <= 6 &&
+          (data.linkedPlayerIds.size() == 0 || data.linkedPlayerIds[0] is string)
+        )) &&
         isOptionalString(data, 'createdByUid', 128) &&
         (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64));
     }
@@ -955,7 +977,18 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if (isVerifiedUser() && isOwner(uid)) || isBootstrappedAdmin();
       allow list: if isBootstrappedAdmin();
-      allow create, update: if isBootstrappedAdmin() && isValidId(uid) && isValidAdminMarker(incoming());
+      allow create: if isValidId(uid) && isValidAdminMarker(incoming()) && (
+        isBootstrappedAdmin() ||
+        (
+          isVerifiedUser() &&
+          isOwner(uid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().email.lower() == request.auth.token.email.lower() &&
+          'staffInviteId' in incoming() &&
+          hasMatchingStaffInvite(incoming().staffInviteId, 'admin')
+        )
+      );
+      allow update: if isBootstrappedAdmin() && isValidId(uid) && isValidAdminMarker(incoming());
       allow delete: if isBootstrappedAdmin() && isValidId(uid);
     }
 
@@ -1002,15 +1035,33 @@ service cloud.firestore {
           incoming().id == request.auth.uid &&
           incoming().email.lower() == request.auth.token.email.lower() &&
           incoming().createdAt == request.time &&
-          (!('linkedPlayerIds' in incoming()) || incoming().linkedPlayerIds.size() == 0) &&
           (
-            (incoming().role == 'parent' && incoming().status == 'approved') ||
-            (incoming().role == 'parent' && incoming().status == 'pending' && incoming().requestedRole in ['head_coach', 'assistant_coach']) ||
             (
-              incoming().role in ['head_coach', 'assistant_coach'] &&
+              (!('linkedPlayerIds' in incoming()) || incoming().linkedPlayerIds.size() == 0) &&
+              (
+                (incoming().role == 'parent' && incoming().status == 'approved') ||
+                (incoming().role == 'parent' && incoming().status == 'pending' && incoming().requestedRole in ['head_coach', 'assistant_coach']) ||
+                (
+                  incoming().role in ['admin', 'head_coach', 'assistant_coach'] &&
+                  incoming().status == 'approved' &&
+                  'staffInviteId' in incoming() &&
+                  hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+                )
+              )
+            ) ||
+            (
+              incoming().role == 'parent' &&
               incoming().status == 'approved' &&
               'staffInviteId' in incoming() &&
-              hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+              hasMatchingStaffInvite(incoming().staffInviteId, 'parent') &&
+              (
+                !('linkedPlayerIds' in incoming()) ||
+                incoming().linkedPlayerIds.size() == 0 ||
+                (
+                  'linkedPlayerIds' in get(/databases/$(database)/documents/staffInvites/$(incoming().staffInviteId)).data &&
+                  incoming().linkedPlayerIds == get(/databases/$(database)/documents/staffInvites/$(incoming().staffInviteId)).data.linkedPlayerIds
+                )
+              )
             )
           )
         )
@@ -1031,10 +1082,28 @@ service cloud.firestore {
               ])
             ) ||
             (
-              incoming().role in ['head_coach', 'assistant_coach'] &&
+              incoming().role in ['admin', 'head_coach', 'assistant_coach'] &&
               incoming().status == 'approved' &&
               'staffInviteId' in incoming() &&
               hasMatchingStaffInvite(incoming().staffInviteId, incoming().role)
+            ) ||
+            (
+              incoming().role == 'parent' &&
+              existing().role == 'parent' &&
+              incoming().status == 'approved' &&
+              'staffInviteId' in incoming() &&
+              hasMatchingStaffInvite(incoming().staffInviteId, 'parent') &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'staffInviteId', 'phone', 'relationship', 'linkedPlayerIds', 'updatedAt'
+              ]) &&
+              (
+                !('linkedPlayerIds' in incoming()) ||
+                incoming().linkedPlayerIds.size() == 0 ||
+                (
+                  'linkedPlayerIds' in get(/databases/$(database)/documents/staffInvites/$(incoming().staffInviteId)).data &&
+                  incoming().linkedPlayerIds == get(/databases/$(database)/documents/staffInvites/$(incoming().staffInviteId)).data.linkedPlayerIds
+                )
+              )
             )
           )
         )
@@ -1078,6 +1147,20 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'nickname', 'photoUrl', 'address', 'school', 'schoolGrade', 'guardianContact', 'updatedAt'
           ])
+        ) ||
+        (
+          hasMatchingParentInviteForPlayer(playerId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['guardianIds', 'updatedAt']) &&
+          incoming().guardianIds is list &&
+          request.auth.uid in incoming().guardianIds &&
+          (!('guardianIds' in existing()) || incoming().guardianIds.hasAll(existing().guardianIds)) &&
+          incoming().guardianIds.size() <= (
+            ('guardianIds' in existing() && existing().guardianIds is list)
+              ? existing().guardianIds.size() + 1
+              : 1
+          )
         )
       );
       allow delete: if isAdmin() && isValidId(playerId);

@@ -19,6 +19,7 @@ import {
 import { User, UserRole } from '../../types/database.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
+import { MASTER_ADMIN_EMAIL } from '../../services/firestoreDb.ts';
 import {
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_LABEL,
@@ -480,6 +481,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <option value="admin">Administrator (Akses Penuh)</option>
                   <option value="head_coach">Head Coach (Pelatih Utama)</option>
                   <option value="assistant_coach">Assistant Coach (Asisten Pelatih)</option>
+                  <option value="parent">Wali Murid / Orang Tua</option>
                 </select>
               ) : (
                 <div className="w-full px-3 py-2 bg-gray-100 border border-gray-200 rounded-xl text-xs font-bold text-gray-700">
@@ -517,7 +519,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
           {/* Action buttons */}
           <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
-            {!isNewUserMode && currentUser?.role === 'admin' && usersList.length > 1 ? (
+            {!isNewUserMode &&
+            currentUser?.role === 'admin' &&
+            usersList.length > 1 &&
+            activeUser?.email?.trim().toLowerCase() !== MASTER_ADMIN_EMAIL ? (
               <button
                 type="button"
                 onClick={handleDelete}

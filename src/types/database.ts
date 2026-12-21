@@ -14,6 +14,7 @@ export interface User {
   relationship?: string; // 'Ayah' | 'Ibu' | 'Wali'
   status?: UserStatus; // For parent accounts: 'pending' (waiting for admin verification), 'approved', 'rejected'
   requestedRole?: 'head_coach' | 'assistant_coach' | null;
+  staffInviteId?: string;
   approvedAt?: string;
   approvedBy?: string;
   rejectionReason?: string;

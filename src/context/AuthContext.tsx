@@ -35,6 +35,7 @@ import {
   LoginPortalTab,
   validateLoginTabAccess,
 } from '../utils/authRoleRouting.ts';
+import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -157,6 +158,7 @@ interface AuthContextType {
   updateCurrentUser: (updates: Partial<User>) => Promise<User>;
   updateUser: (id: string, updates: Partial<User>) => Promise<User>;
   createUser: (userData: Partial<User>) => Promise<User>;
+  deleteStaffInvite: (inviteId: string) => Promise<boolean>;
   deleteUser: (id: string) => Promise<boolean>;
   approveCoachUser: (
     userId: string,
@@ -249,7 +251,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!isMounted || seq !== authEventSeq) return;
 
       if (redirectOutcome) {
-        setFirebaseUser(redirectOutcome.firebaseUser);
+        if (redirectOutcome.error) {
+          setRedirectAuthError({
+            message: formatUserErrorMessage(
+              redirectOutcome.error,
+              'Autentikasi Google melalui redirect gagal. Pastikan domain terdaftar di Firebase Authentication atau buka di Chrome/Safari.'
+            ),
+            tab: redirectOutcome.loginTab,
+          });
+          if (isMounted && seq === authEventSeq) {
+            setIsAuthLoading(false);
+          }
+          return;
+        }
+        if (redirectOutcome.firebaseUser) {
+          setFirebaseUser(redirectOutcome.firebaseUser);
+        }
         if (redirectOutcome.forRegistration) {
           deferAuthRedirectRef.current = true;
         } else if (redirectOutcome.user) {
@@ -323,7 +340,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           redirectOutcome &&
           !redirectOutcome.forRegistration &&
           redirectOutcome.user &&
-          redirectOutcome.firebaseUser.uid === fbUser.uid
+          redirectOutcome.firebaseUser?.uid === fbUser.uid
         ) {
           resolved = normalizeUserRecord(redirectOutcome.user);
         } else if (resolvedByActiveFlowRef.current?.uid === fbUser.uid) {
@@ -685,11 +702,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const emailLower = (userData.email || '').trim().toLowerCase();
     const existing = usersList.find((u) => u.email?.trim().toLowerCase() === emailLower);
     if (existing) {
-      return updateUser(existing.id, userData);
+      const updated = await updateUser(existing.id, userData);
+      if (
+        (userData.role === 'parent' || existing.role === 'parent') &&
+        Array.isArray(userData.linkedPlayerIds) &&
+        userData.linkedPlayerIds.length > 0
+      ) {
+        const adminName = actualUser?.name || MASTER_ADMIN_NAME;
+        for (const pid of userData.linkedPlayerIds) {
+          await firestoreDb.linkParentDirect(existing.id, pid, adminName);
+        }
+      }
+      if (actualUser?.role === 'admin') {
+        const invites = await firestoreDb.getStaffInvites();
+        setStaffInvitesList(invites);
+      }
+      return updated;
     }
     const invite = await firestoreDb.createStaffInvite(userData);
-    setStaffInvitesList((prev) => [...prev, invite]);
+    setStaffInvitesList((prev) => {
+      const idx = prev.findIndex(
+        (item) => item.id === invite.id || item.email?.trim().toLowerCase() === emailLower
+      );
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = invite;
+        return next;
+      }
+      return [invite, ...prev];
+    });
     return invite;
+  };
+
+  const deleteStaffInvite = async (inviteId: string): Promise<boolean> => {
+    const ok = await firestoreDb.deleteStaffInvite(inviteId);
+    if (ok) {
+      setStaffInvitesList((prev) => prev.filter((inv) => inv.id !== inviteId));
+    }
+    return ok;
   };
 
   const deleteUser = async (id: string): Promise<boolean> => {
@@ -801,6 +851,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateCurrentUser,
         updateUser,
         createUser,
+        deleteStaffInvite,
         deleteUser,
         approveCoachUser,
         rejectCoachUser,

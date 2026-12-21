@@ -33,7 +33,11 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/requires-recent-login':
     'Untuk keamanan, silakan keluar dan masuk kembali sebelum melakukan perubahan sensitif ini.',
   'auth/unauthorized-domain':
-    'Domain aplikasi belum terdaftar di Firebase Authentication. Hubungi Administrator Sistem.',
+    'Domain aplikasi belum terdaftar di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.',
+  'auth/operation-not-supported-in-this-environment':
+    'Browser ini tidak mendukung popup login Google (sering terjadi di browser dalam WhatsApp/Instagram). Silakan buka link di Chrome atau Safari.',
+  'auth/web-storage-unsupported':
+    'Penyimpanan browser diblokir. Aktifkan cookie/storage atau buka link ini langsung di Chrome/Safari.',
 };
 
 function tryParseFirestoreJson(raw: string): ParsedFirestoreErrorInfo | null {
@@ -121,6 +125,16 @@ export function formatUserErrorMessage(
   const errObj = typeof err === 'object' && err !== null ? (err as Record<string, any>) : null;
   const authCode = typeof errObj?.code === 'string' ? errObj.code.trim() : '';
 
+  if (authCode === 'auth/unauthorized-domain') {
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : '';
+    return host
+      ? `Domain "${host}" belum terdaftar di Firebase Authentication. Tambahkan "${host}" di Firebase Console → Authentication → Settings → Authorized domains.`
+      : AUTH_ERROR_MESSAGES['auth/unauthorized-domain'];
+  }
+
   if (authCode && AUTH_ERROR_MESSAGES[authCode]) {
     return AUTH_ERROR_MESSAGES[authCode];
   }
@@ -144,6 +158,15 @@ export function formatUserErrorMessage(
   const authCodeMatch = rawMessage.match(/\((auth\/[a-z0-9-]+)\)/i);
   if (authCodeMatch) {
     const matchedCode = authCodeMatch[1].toLowerCase();
+    if (matchedCode === 'auth/unauthorized-domain') {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : '';
+      return host
+        ? `Domain "${host}" belum terdaftar di Firebase Authentication. Tambahkan "${host}" di Firebase Console → Authentication → Settings → Authorized domains.`
+        : AUTH_ERROR_MESSAGES['auth/unauthorized-domain'];
+    }
     if (AUTH_ERROR_MESSAGES[matchedCode]) {
       return AUTH_ERROR_MESSAGES[matchedCode];
     }

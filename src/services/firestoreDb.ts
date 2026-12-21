@@ -1,4 +1,5 @@
 import {
+  arrayUnion,
   collection,
   doc,
   getDoc,
@@ -445,16 +446,44 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
   // 2. Existing user document in Firestore
   if (existingSnap.exists()) {
     const existingUser = normalizeDocData<User>(existingSnap.data());
-    // Also check if an admin added a staffInvite for this email while they were previously a parent
-    if (existingUser.role === 'parent') {
+    // Check if an admin pre-authorized an upgrade or parent child-link invite for this email
+    if (existingUser.role !== 'admin') {
       try {
         const invQ = query(collection(db, 'staffInvites'), where('email', '==', email));
         const invSnap = await getDocs(invQ);
         if (!invSnap.empty) {
           const inviteDoc = invSnap.docs[0];
           const invite = inviteDoc.data();
-          if (invite.role === 'head_coach' || invite.role === 'assistant_coach') {
-            const inviteDocId = inviteDoc.id;
+          const inviteDocId = inviteDoc.id;
+
+          if (invite.role === 'admin') {
+            const batch = writeBatch(db);
+            batch.set(doc(db, 'admins', uid), {
+              uid,
+              email,
+              staffInviteId: inviteDocId,
+              createdAt: serverTimestamp(),
+            });
+            batch.update(userDocRef, {
+              role: 'admin',
+              requestedRole: '',
+              staffInviteId: inviteDocId,
+              status: 'approved',
+              assignedTeamId: invite.assignedTeamId || 'all',
+              approvedAt: new Date().toISOString(),
+              approvedBy: 'Undangan Resmi Administrator CFA',
+              updatedAt: serverTimestamp(),
+            });
+            await batch.commit();
+            await deleteDoc(doc(db, 'staff', uid)).catch(() => {});
+            const refreshedUser = await getDoc(userDocRef);
+            return normalizeDocData<User>(refreshedUser.data());
+          }
+
+          if (
+            existingUser.role === 'parent' &&
+            (invite.role === 'head_coach' || invite.role === 'assistant_coach')
+          ) {
             const batch = writeBatch(db);
             batch.set(doc(db, 'staff', uid), {
               uid,
@@ -478,15 +507,49 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
             const refreshedUser = await getDoc(userDocRef);
             return normalizeDocData<User>(refreshedUser.data());
           }
+
+          if (
+            existingUser.role === 'parent' &&
+            invite.role === 'parent' &&
+            existingUser.staffInviteId !== inviteDocId
+          ) {
+            const inviteLinkedIds = Array.isArray(invite.linkedPlayerIds)
+              ? invite.linkedPlayerIds
+                  .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+                  .slice(0, 6)
+              : [];
+            const updatePayload: Record<string, any> = {
+              staffInviteId: inviteDocId,
+              updatedAt: serverTimestamp(),
+            };
+            if (typeof invite.phone === 'string' && invite.phone.trim()) {
+              updatePayload.phone = truncateStr(invite.phone.trim(), 40);
+            }
+            if (typeof invite.relationship === 'string' && invite.relationship.trim()) {
+              updatePayload.relationship = truncateStr(invite.relationship.trim(), 40);
+            }
+            if (inviteLinkedIds.length > 0) {
+              updatePayload.linkedPlayerIds = inviteLinkedIds;
+            }
+            await updateDoc(userDocRef, updatePayload);
+            for (const pid of inviteLinkedIds) {
+              await updateDoc(doc(db, 'players', pid), {
+                guardianIds: arrayUnion(uid),
+                updatedAt: serverTimestamp(),
+              }).catch(() => {});
+            }
+            const refreshedUser = await getDoc(userDocRef);
+            return normalizeDocData<User>(refreshedUser.data());
+          }
         }
       } catch {
-        // ignore if no invite
+        // ignore if no invite or not permitted
       }
     }
     return existingUser;
   }
 
-  // 3. Brand new user signing in via Google — check if Admin pre-authorized a staffInvite
+  // 3. Brand new user signing in via Google — check if Admin pre-authorized an invite
   let matchedInvite: any = null;
   try {
     const invQ = query(collection(db, 'staffInvites'), where('email', '==', email));
@@ -502,6 +565,46 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
     options?.name?.trim() || fbUser.displayName?.trim() || email.split('@')[0],
     120
   );
+
+  if (matchedInvite && matchedInvite.role === 'admin') {
+    try {
+      const batch = writeBatch(db);
+      const inviteId = matchedInvite.id;
+
+      batch.set(doc(db, 'admins', uid), {
+        uid,
+        email,
+        staffInviteId: inviteId,
+        createdAt: serverTimestamp(),
+      });
+
+      const userPayload = cleanObject(
+        {
+          id: uid,
+          name: matchedInvite.name || displayName,
+          email,
+          role: 'admin',
+          staffInviteId: inviteId,
+          status: 'approved',
+          phone: matchedInvite.phone || options?.phone || '',
+          assignedTeamId: matchedInvite.assignedTeamId || 'all',
+          avatarUrl: fbUser.photoURL || '',
+          approvedAt: new Date().toISOString(),
+          approvedBy: 'Undangan Resmi Administrator CFA',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        USER_KEYS,
+        USER_LIMITS
+      );
+      batch.set(userDocRef, userPayload);
+      await batch.commit();
+      const created = await getDoc(userDocRef);
+      return normalizeDocData<User>(created.data());
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+    }
+  }
 
   if (matchedInvite && (matchedInvite.role === 'head_coach' || matchedInvite.role === 'assistant_coach')) {
     try {
@@ -526,6 +629,7 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
           role: staffRole,
           staffInviteId: inviteId,
           status: 'approved',
+          phone: matchedInvite.phone || options?.phone || '',
           assignedTeamId: matchedInvite.assignedTeamId || 'all',
           avatarUrl: fbUser.photoURL || '',
           approvedAt: new Date().toISOString(),
@@ -538,6 +642,49 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
       );
       batch.set(userDocRef, userPayload);
       await batch.commit();
+      const created = await getDoc(userDocRef);
+      return normalizeDocData<User>(created.data());
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+    }
+  }
+
+  if (matchedInvite && matchedInvite.role === 'parent') {
+    try {
+      const inviteId = matchedInvite.id;
+      const inviteLinkedIds = Array.isArray(matchedInvite.linkedPlayerIds)
+        ? matchedInvite.linkedPlayerIds
+            .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+            .slice(0, 6)
+        : [];
+      const userPayload = cleanObject(
+        {
+          id: uid,
+          name: matchedInvite.name || displayName,
+          email,
+          role: 'parent',
+          staffInviteId: inviteId,
+          status: 'approved',
+          phone: matchedInvite.phone || options?.phone || '',
+          relationship: matchedInvite.relationship || options?.relationship || 'Wali',
+          assignedTeamId: 'all',
+          avatarUrl: fbUser.photoURL || '',
+          linkedPlayerIds: inviteLinkedIds,
+          approvedAt: new Date().toISOString(),
+          approvedBy: 'Undangan Resmi Administrator CFA',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        USER_KEYS,
+        USER_LIMITS
+      );
+      await setDoc(userDocRef, userPayload);
+      for (const pid of inviteLinkedIds) {
+        await updateDoc(doc(db, 'players', pid), {
+          guardianIds: arrayUnion(uid),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
       const created = await getDoc(userDocRef);
       return normalizeDocData<User>(created.data());
     } catch (err) {
@@ -692,9 +839,10 @@ export async function signInWithGoogleFirebase(options?: GoogleSignInOptions): P
 
 export async function consumeGoogleRedirectResult(): Promise<{
   user: User | null;
-  firebaseUser: FirebaseUser;
+  firebaseUser: FirebaseUser | null;
   forRegistration: boolean;
   loginTab?: LoginPortalTab;
+  error?: unknown;
 } | null> {
   try {
     const result = await getRedirectResult(auth);
@@ -719,9 +867,15 @@ export async function consumeGoogleRedirectResult(): Promise<{
       loginTab: pendingOptions?.loginTab,
     };
   } catch (err) {
-    consumePendingGoogleRedirectOptions();
+    const pendingOptions = consumePendingGoogleRedirectOptions();
     console.warn('Google redirect result notice:', err);
-    return null;
+    return {
+      user: null,
+      firebaseUser: null,
+      forRegistration: Boolean(pendingOptions?.forRegistration),
+      loginTab: pendingOptions?.loginTab,
+      error: err,
+    };
   }
 }
 
@@ -1428,10 +1582,13 @@ export const firestoreDb = {
         const data = normalizeDocData<any>(d.data());
         return {
           id: data.id || d.id,
-          name: data.name || 'Undangan Pelatih',
+          name: data.name || 'Undangan Akun',
           email: data.email || '',
           role: data.role || 'head_coach',
           assignedTeamId: data.assignedTeamId || 'all',
+          phone: data.phone || '',
+          relationship: data.relationship || '',
+          linkedPlayerIds: Array.isArray(data.linkedPlayerIds) ? data.linkedPlayerIds : [],
           status: 'approved',
           staffInviteId: d.id,
           createdAt: data.createdAt,
@@ -1444,39 +1601,90 @@ export const firestoreDb = {
 
   async createStaffInvite(data: Partial<User>): Promise<User> {
     const email = (data.email || '').trim().toLowerCase();
-    if (!email || !data.name) {
-      throw new Error('Nama lengkap dan email wajib diisi.');
+    const name = (data.name || '').trim();
+    if (!email || !name) {
+      throw new Error('Nama lengkap dan email Google wajib diisi.');
     }
-    const role =
-      data.role === 'admin'
-        ? 'admin'
-        : data.role === 'assistant_coach'
-        ? 'assistant_coach'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Format alamat email tidak valid.');
+    }
+    const role: User['role'] =
+      data.role === 'admin' ||
+      data.role === 'head_coach' ||
+      data.role === 'assistant_coach' ||
+      data.role === 'parent'
+        ? data.role
         : 'head_coach';
 
-    const inviteId = makeSafeId('invstaff');
-    const payload = {
+    const sanitizedLinkedPlayerIds =
+      role === 'parent' && Array.isArray(data.linkedPlayerIds)
+        ? Array.from(
+            new Set(
+              data.linkedPlayerIds
+                .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+                .map((id) => sanitizeId(id.trim()))
+            )
+          ).slice(0, 6)
+        : [];
+
+    // Reuse existing invite ID for same email so we avoid duplicate pending invites
+    let inviteId = makeSafeId('inv');
+    try {
+      const existingSnap = await getDocs(
+        query(collection(db, 'staffInvites'), where('email', '==', email))
+      );
+      if (!existingSnap.empty) {
+        inviteId = existingSnap.docs[0].id;
+      }
+    } catch {
+      // proceed with new ID
+    }
+
+    const payload: Record<string, any> = {
       id: inviteId,
       email: truncateStr(email, 160),
-      name: truncateStr(data.name.trim(), 120),
+      name: truncateStr(name, 120),
       role,
-      assignedTeamId: truncateStr(data.assignedTeamId || 'all', 64),
+      assignedTeamId: truncateStr(role === 'parent' ? 'all' : data.assignedTeamId || 'all', 64),
       createdByUid: auth.currentUser?.uid || 'admin',
       createdAt: serverTimestamp(),
     };
+    if (data.phone && data.phone.trim()) {
+      payload.phone = truncateStr(data.phone.trim(), 40);
+    }
+    if (role === 'parent' && data.relationship && data.relationship.trim()) {
+      payload.relationship = truncateStr(data.relationship.trim(), 40);
+    }
+    if (role === 'parent' && sanitizedLinkedPlayerIds.length > 0) {
+      payload.linkedPlayerIds = sanitizedLinkedPlayerIds;
+    }
+
     try {
       await setDoc(doc(db, 'staffInvites', inviteId), payload);
       return {
         id: inviteId,
         name: payload.name,
         email: payload.email,
-        role: role as any,
+        role,
         assignedTeamId: payload.assignedTeamId,
+        phone: payload.phone || '',
+        relationship: payload.relationship || '',
+        linkedPlayerIds: sanitizedLinkedPlayerIds,
         status: 'approved',
+        staffInviteId: inviteId,
         createdAt: new Date().toISOString(),
       };
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `staffInvites/${inviteId}`);
+    }
+  },
+
+  async deleteStaffInvite(inviteId: string): Promise<boolean> {
+    try {
+      await deleteDoc(doc(db, 'staffInvites', inviteId));
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `staffInvites/${inviteId}`);
     }
   },
 
@@ -1533,10 +1741,19 @@ export const firestoreDb = {
         throw new Error('Akun pengguna tidak ditemukan.');
       }
       const existing = normalizeDocData<User>(snap.data());
+      const isTargetMasterAdmin =
+        (existing.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+      const callerIsMasterAdmin =
+        (auth.currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+
+      const safeUpdates: Partial<User> = isTargetMasterAdmin
+        ? { ...updates, role: 'admin', status: 'approved' }
+        : updates;
+
       const merged = cleanObject(
         {
           ...existing,
-          ...updates,
+          ...safeUpdates,
           updatedAt: serverTimestamp(),
         },
         USER_KEYS,
@@ -1545,17 +1762,47 @@ export const firestoreDb = {
       delete merged.createdAt;
       await updateDoc(ref, merged);
 
-      // Keep /staff/{id} in sync whenever role or assignedTeamId is updated
+      const targetEmail = truncateStr((merged.email || existing.email || '').toLowerCase(), 160);
+
+      // Keep /staff/{id} and /admins/{id} in sync whenever role or assignedTeamId is updated
       if (merged.role === 'head_coach' || merged.role === 'assistant_coach') {
         await setDoc(doc(db, 'staff', id), {
           uid: id,
-          email: truncateStr((merged.email || existing.email || '').toLowerCase(), 160),
+          email: targetEmail,
           role: merged.role,
           assignedTeamId: truncateStr(merged.assignedTeamId || 'all', 64),
           createdAt: serverTimestamp(),
         });
-      } else if (merged.role === 'parent' || merged.role === 'admin') {
+        if (callerIsMasterAdmin && !isTargetMasterAdmin) {
+          await deleteDoc(doc(db, 'admins', id)).catch(() => {});
+        }
+      } else if (merged.role === 'admin') {
         await deleteDoc(doc(db, 'staff', id)).catch(() => {});
+        if (callerIsMasterAdmin) {
+          await setDoc(
+            doc(db, 'admins', id),
+            {
+              uid: id,
+              email: targetEmail,
+              createdAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        } else if (existing.role !== 'admin' && targetEmail) {
+          // Non-bootstrapped admin cannot write /admins/{otherUid} directly; issue verified invite for auto-activation
+          await this.createStaffInvite({
+            email: targetEmail,
+            name: merged.name || existing.name || 'Administrator',
+            role: 'admin',
+            assignedTeamId: merged.assignedTeamId || 'all',
+            phone: merged.phone || existing.phone || '',
+          });
+        }
+      } else if (merged.role === 'parent') {
+        await deleteDoc(doc(db, 'staff', id)).catch(() => {});
+        if (callerIsMasterAdmin && !isTargetMasterAdmin) {
+          await deleteDoc(doc(db, 'admins', id)).catch(() => {});
+        }
       }
 
       const fresh = await getDoc(ref);
@@ -1567,8 +1814,20 @@ export const firestoreDb = {
 
   async deleteUser(id: string): Promise<boolean> {
     try {
+      const snap = await getDoc(doc(db, 'users', id));
+      if (snap.exists()) {
+        const existing = normalizeDocData<User>(snap.data());
+        if ((existing.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL) {
+          throw new Error('Akun Administrator Utama tidak dapat dihapus.');
+        }
+      }
       await deleteDoc(doc(db, 'users', id));
       await deleteDoc(doc(db, 'staff', id)).catch(() => {});
+      const callerIsMasterAdmin =
+        (auth.currentUser?.email || '').trim().toLowerCase() === MASTER_ADMIN_EMAIL;
+      if (callerIsMasterAdmin) {
+        await deleteDoc(doc(db, 'admins', id)).catch(() => {});
+      }
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `users/${id}`);

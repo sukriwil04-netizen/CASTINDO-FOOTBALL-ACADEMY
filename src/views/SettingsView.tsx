@@ -17,12 +17,15 @@ import {
   RefreshCw,
   Camera,
   Eye,
+  UserPlus,
+  Trash2,
 } from 'lucide-react';
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { User, Team, MotorTest } from '../types/database.ts';
 import { formatIndonesianDate } from '../utils/formatters.ts';
 import { UserEditModal } from '../components/users/UserEditModal.tsx';
+import { AdminCreateAccountModal } from '../components/users/AdminCreateAccountModal.tsx';
 import { TeamEditModal } from '../components/settings/TeamEditModal.tsx';
 import { MotorTestEditModal } from '../components/settings/MotorTestEditModal.tsx';
 import { BackupRestoreModal } from '../components/database/BackupRestoreModal.tsx';
@@ -72,6 +75,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
     staffInvitesList,
     approveCoachUser,
     rejectCoachUser,
+    deleteStaffInvite,
     reloadUsers,
   } = useAuth();
   const [coachActionId, setCoachActionId] = useState<string | null>(null);
@@ -80,6 +84,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
+  const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'coach' | 'parent'>('all');
+  const [inviteToRevoke, setInviteToRevoke] = useState<User | null>(null);
+  const [isRevokingInvite, setIsRevokingInvite] = useState(false);
 
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
   const [teamToEdit, setTeamToEdit] = useState<Team | null>(null);
@@ -497,23 +505,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
               <Users className="w-5 h-5 text-[#1D4E89]" />
               <div>
                 <h3 className="font-bold text-sm text-gray-900">
-                  Manajemen Staf Pelatih & Pengguna (Admin)
+                  Manajemen Akun & Hak Akses (Admin)
                 </h3>
                 <p className="text-[11px] text-gray-500">
-                  Kelola hak akses dan akun seluruh staf pelatih akademi
+                  Buat dan kelola akun Admin, Coach, dan Wali Murid akademi
                 </p>
               </div>
             </div>
 
             <button
-              onClick={() => {
-                setUserToEdit(null);
-                setIsUserModalOpen(true);
-              }}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#1D4E89] hover:bg-[#0F2744] text-white font-bold rounded-lg transition-colors shadow-2xs"
+              onClick={() => setIsCreateAccountModalOpen(true)}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#1D4E89] hover:bg-[#0F2744] text-white font-bold rounded-lg transition-colors shadow-2xs cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Tambah / Edit Pelatih</span>
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Buat Akun Baru</span>
             </button>
           </div>
 
@@ -604,8 +609,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
             );
           })()}
 
+          {/* Role Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: 'all', label: 'Semua', count: usersList.length },
+                {
+                  key: 'admin',
+                  label: 'Admin',
+                  count: usersList.filter((u) => u.role === 'admin').length,
+                },
+                {
+                  key: 'coach',
+                  label: 'Coach',
+                  count: usersList.filter(
+                    (u) => u.role === 'head_coach' || u.role === 'assistant_coach'
+                  ).length,
+                },
+                {
+                  key: 'parent',
+                  label: 'Wali',
+                  count: usersList.filter((u) => u.role === 'parent').length,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setUserRoleFilter(tab.key)}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  userRoleFilter === tab.key
+                    ? 'bg-[#1D4E89] text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+
           <div className="divide-y divide-gray-100">
-            {usersList.map((user) => {
+            {usersList
+              .filter((user) => {
+                if (userRoleFilter === 'admin') return user.role === 'admin';
+                if (userRoleFilter === 'coach')
+                  return user.role === 'head_coach' || user.role === 'assistant_coach';
+                if (userRoleFilter === 'parent') return user.role === 'parent';
+                return true;
+              })
+              .map((user) => {
               const isActive = currentUser?.id === user.id;
               return (
                 <div
@@ -644,12 +696,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                             ? 'Assistant Coach'
                             : 'Wali Murid'}
                         </strong>
-                        {user.role !== 'parent' && (
+                        {user.role !== 'parent' ? (
                           <span>
                             {' '}• Tim:{' '}
                             {!user.assignedTeamId || user.assignedTeamId === 'all'
                               ? 'Semua Tim'
                               : teams.find((t) => t.id === user.assignedTeamId)?.name || user.assignedTeamId}
+                          </span>
+                        ) : (
+                          <span>
+                            {' '}• Anak Tertaut: {user.linkedPlayerIds?.length || 0}
                           </span>
                         )}
                       </div>
@@ -687,23 +743,63 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
           {staffInvitesList.length > 0 && (
             <div className="pt-3 border-t border-gray-100 space-y-2">
               <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                Undangan Resmi Staf Pelatih (Otomatis Aktif Saat Login Google Pertama)
+                Akun Menunggu Login Google Pertama ({staffInvitesList.length})
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {staffInvitesList.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="p-2.5 bg-[#EEF4FB]/50 border border-[#C7D8EC] rounded-lg flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="font-bold text-gray-900 text-xs">{inv.name}</p>
-                      <p className="text-[11px] text-gray-600">{inv.email}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {staffInvitesList.map((inv) => {
+                  const roleLabel =
+                    inv.role === 'admin'
+                      ? 'Administrator'
+                      : inv.role === 'head_coach'
+                      ? 'Head Coach'
+                      : inv.role === 'assistant_coach'
+                      ? 'Assistant Coach'
+                      : 'Wali Murid';
+                  const badgeStyle =
+                    inv.role === 'admin'
+                      ? 'bg-[#0F2744] text-white'
+                      : inv.role === 'parent'
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC]';
+                  const teamLabel =
+                    !inv.assignedTeamId || inv.assignedTeamId === 'all'
+                      ? 'Semua Tim'
+                      : teams.find((t) => t.id === inv.assignedTeamId)?.name || inv.assignedTeamId;
+                  return (
+                    <div
+                      key={inv.id}
+                      className="p-3 bg-[#EEF4FB]/40 border border-[#C7D8EC] rounded-xl flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                          <p className="font-bold text-gray-900 text-xs truncate">{inv.name}</p>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeStyle}`}
+                          >
+                            {roleLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-gray-600 truncate">{inv.email}</p>
+                        <p className="text-[10px] text-gray-500 mt-0.5">
+                          {inv.role === 'parent'
+                            ? `${inv.relationship || 'Wali'}${
+                                inv.phone ? ` • ${inv.phone}` : ''
+                              } • ${inv.linkedPlayerIds?.length || 0} anak tertaut`
+                            : `Tim: ${teamLabel}${inv.phone ? ` • ${inv.phone}` : ''}`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInviteToRevoke(inv)}
+                        className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0 cursor-pointer"
+                        title="Batalkan Undangan"
+                        aria-label={`Batalkan undangan ${inv.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-[#EEF4FB] text-[#0F2744] text-[10px] font-bold uppercase">
-                      {inv.role === 'assistant_coach' ? 'Assistant Coach' : 'Head Coach'}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -991,6 +1087,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
         isOpen={isBackupModalOpen}
         onClose={() => setIsBackupModalOpen(false)}
         onSuccess={() => setMessage('Data cadangan berhasil dipulihkan ke aplikasi!')}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(inviteToRevoke)}
+        title="Batalkan Undangan Akun?"
+        message={`Undangan untuk "${inviteToRevoke?.name}" (${inviteToRevoke?.email}) akan dihapus dan email tersebut tidak akan otomatis memperoleh peran khusus saat login.`}
+        confirmText="Ya, Batalkan"
+        cancelText="Kembali"
+        variant="danger"
+        isLoading={isRevokingInvite}
+        onConfirm={async () => {
+          if (!inviteToRevoke) return;
+          setIsRevokingInvite(true);
+          try {
+            await deleteStaffInvite(inviteToRevoke.id);
+            setMessage(`Undangan akun "${inviteToRevoke.name}" berhasil dibatalkan.`);
+            setTimeout(() => setMessage(null), 4000);
+          } catch (err: any) {
+            setErrorMessage(`Gagal membatalkan undangan: ${formatUserErrorMessage(err)}`);
+          } finally {
+            setIsRevokingInvite(false);
+            setInviteToRevoke(null);
+          }
+        }}
+        onClose={() => setInviteToRevoke(null)}
+      />
+
+      <AdminCreateAccountModal
+        isOpen={isCreateAccountModalOpen}
+        onClose={() => setIsCreateAccountModalOpen(false)}
+        onSuccess={(msg) => {
+          setMessage(msg);
+          setTimeout(() => setMessage(null), 5000);
+        }}
       />
 
       <UserEditModal
