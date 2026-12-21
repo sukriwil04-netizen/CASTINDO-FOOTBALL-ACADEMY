@@ -1,5 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
@@ -15,6 +21,14 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+if (typeof window !== 'undefined') {
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    setPersistence(auth, browserSessionPersistence).catch(() => {
+      // Fall back to Firebase SDK in-memory default if browser blocks all web storage
+    });
+  });
+}
 
 // CRITICAL: Pass the named firestoreDatabaseId from firebase-applet-config.json.
 // Use experimentalAutoDetectLongPolling (instead of forcing long polling unconditionally)

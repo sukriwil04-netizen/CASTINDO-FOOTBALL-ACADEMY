@@ -925,9 +925,22 @@ export async function registerParentWithAthleteFirestore(input: {
   registrations: PlayerRegistration[];
 }> {
   if (!auth.currentUser) {
-    const credential = await signInWithPopup(auth, googleProvider);
-    if (!credential.user) {
-      throw new Error('Silakan hubungkan akun Google Anda untuk menyimpan pendaftaran ke Firebase.');
+    try {
+      const credential = await signInWithPopup(auth, googleProvider);
+      if (!credential.user) {
+        throw new Error('Silakan hubungkan akun Google Anda untuk menyimpan pendaftaran ke Firebase.');
+      }
+    } catch (err: any) {
+      const code = String(err?.code || '');
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        savePendingGoogleRedirectOptions({ forRegistration: true });
+        await signInWithRedirect(auth, googleProvider);
+        throw new Error('Pop-up diblokir browser. Mengarahkan ke login Google...');
+      }
+      throw err;
     }
   }
 

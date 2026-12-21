@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
+import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
 
 interface ParentAuthModalProps {
   isOpen: boolean;
@@ -48,7 +49,9 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
         onClose();
       }, 900);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal masuk akun orang tua via Google.');
+      setErrorMsg(
+        formatUserErrorMessage(err, 'Gagal masuk akun orang tua via Google.')
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -81,7 +84,9 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
         onClose();
       }, 1200);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal mendaftar akun orang tua via Google.');
+      setErrorMsg(
+        formatUserErrorMessage(err, 'Gagal mendaftar akun orang tua via Google.')
+      );
     } finally {
       setIsSubmitting(false);
     }

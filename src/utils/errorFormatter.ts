@@ -38,6 +38,26 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
     'Browser ini tidak mendukung popup login Google (sering terjadi di browser dalam WhatsApp/Instagram). Silakan buka link di Chrome atau Safari.',
   'auth/web-storage-unsupported':
     'Penyimpanan browser diblokir. Aktifkan cookie/storage atau buka link ini langsung di Chrome/Safari.',
+  'auth/internal-error':
+    'Terjadi kendala sementara pada layanan Firebase Authentication. Muat ulang halaman lalu coba masuk kembali.',
+  'auth/account-exists-with-different-credential':
+    'Email ini sudah terdaftar dengan metode masuk yang berbeda. Gunakan akun Google atau metode masuk yang sama seperti sebelumnya.',
+  'auth/user-token-expired':
+    'Sesi masuk Anda telah kedaluwarsa. Silakan masuk kembali menggunakan akun Google Anda.',
+  'auth/invalid-user-token':
+    'Sesi autentikasi tidak valid atau sudah berakhir. Silakan masuk kembali.',
+  'auth/invalid-api-key':
+    'Konfigurasi API Key Firebase tidak valid atau dibatasi untuk domain ini. Periksa konfigurasi Firebase & Google Cloud Console.',
+  'auth/app-not-authorized':
+    'Aplikasi ini tidak diizinkan menggunakan Firebase Authentication pada konfigurasi saat ini. Periksa pengaturan API Key di Google Cloud Console.',
+  'auth/unauthorized-continue-uri':
+    'Alamat pengalihan (redirect URI) belum diizinkan di Firebase Authentication.',
+  'auth/redirect-cancelled-by-user':
+    'Proses masuk melalui pengalihan Google dibatalkan sebelum selesai.',
+  'auth/redirect-operation-pending':
+    'Proses login Google sebelumnya masih berjalan. Mohon tunggu sebentar atau muat ulang halaman.',
+  'auth/timeout':
+    'Waktu koneksi ke layanan autentikasi habis. Periksa kestabilan jaringan Anda lalu coba lagi.',
 };
 
 function tryParseFirestoreJson(raw: string): ParsedFirestoreErrorInfo | null {
@@ -150,6 +170,9 @@ export function formatUserErrorMessage(
     if (authCode) {
       const translatedByCode = translateTechnicalMessage(authCode);
       if (translatedByCode) return translatedByCode;
+      if (authCode.startsWith('auth/')) {
+        return `${fallback} (Kode: ${authCode})`;
+      }
     }
     return fallback;
   }
@@ -170,6 +193,7 @@ export function formatUserErrorMessage(
     if (AUTH_ERROR_MESSAGES[matchedCode]) {
       return AUTH_ERROR_MESSAGES[matchedCode];
     }
+    return `${fallback} (Kode: ${matchedCode})`;
   }
 
   // Check if message is serialized JSON from handleFirestoreError
