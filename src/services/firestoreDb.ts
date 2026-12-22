@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -309,9 +310,18 @@ const REGISTRATION_LIMITS: Record<string, number> = {
 // BOOTSTRAP TEAMS & MOTOR TESTS
 // =========================================================
 
+const CATALOGS_BOOTSTRAPPED_KEY = 'cfa_catalogs_bootstrapped_v1';
+let catalogsCheckedThisSession = false;
+
 export async function ensureDefaultCatalogsInFirestore(): Promise<void> {
+  if (catalogsCheckedThisSession) return;
   try {
-    const teamsSnap = await getDocs(collection(db, 'teams'));
+    if (safeStorage.getItem(CATALOGS_BOOTSTRAPPED_KEY) === '1') {
+      catalogsCheckedThisSession = true;
+      return;
+    }
+
+    const teamsSnap = await getDocs(query(collection(db, 'teams'), limit(1)));
     if (teamsSnap.empty) {
       const batch = writeBatch(db);
       for (const team of DEFAULT_TEAMS) {
@@ -320,7 +330,7 @@ export async function ensureDefaultCatalogsInFirestore(): Promise<void> {
       await batch.commit();
     }
 
-    const testsSnap = await getDocs(collection(db, 'motorTests'));
+    const testsSnap = await getDocs(query(collection(db, 'motorTests'), limit(1)));
     if (testsSnap.empty) {
       const batch = writeBatch(db);
       for (const test of DEFAULT_MOTOR_TESTS) {
@@ -328,8 +338,11 @@ export async function ensureDefaultCatalogsInFirestore(): Promise<void> {
       }
       await batch.commit();
     }
+
+    catalogsCheckedThisSession = true;
+    safeStorage.setItem(CATALOGS_BOOTSTRAPPED_KEY, '1');
   } catch (err) {
-    // Non-fatal if non-admin calls catalog read
+    // Non-fatal if non-admin calls catalog read or quota is reached
     console.warn('Catalog bootstrap notice:', err);
   }
 }
@@ -386,9 +399,18 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
 
   let existingSnap;
   try {
-    existingSnap = await getDocFromServer(userDocRef);
-  } catch {
     existingSnap = await getDoc(userDocRef);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    // Do not issue a second doomed read when quota is exhausted or access is denied
+    if (
+      msg.includes('resource-exhausted') ||
+      msg.includes('quota') ||
+      msg.includes('permission-denied')
+    ) {
+      handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+    }
+    existingSnap = await getDocFromServer(userDocRef);
   }
 
   // 1. Master Admin always guaranteed admin privileges & marker doc
@@ -404,6 +426,7 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
         });
       }
 
+      let needsRefresh = false;
       if (!existingSnap.exists()) {
         const adminPayload = cleanObject(
           {
@@ -423,6 +446,7 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
           USER_LIMITS
         );
         await setDoc(userDocRef, adminPayload);
+        needsRefresh = true;
       } else {
         const curr = normalizeDocData<User>(existingSnap.data());
         if (curr.role !== 'admin' || curr.status !== 'approved' || curr.name !== MASTER_ADMIN_NAME) {
@@ -432,10 +456,14 @@ async function resolveOrCreateUserFromFirebaseAuthInternal(
             name: MASTER_ADMIN_NAME,
             updatedAt: serverTimestamp(),
           });
+          needsRefresh = true;
         }
       }
 
       await ensureDefaultCatalogsInFirestore();
+      if (!needsRefresh && existingSnap.exists()) {
+        return normalizeDocData<User>(existingSnap.data());
+      }
       const refreshed = await getDoc(userDocRef);
       return normalizeDocData<User>(refreshed.data());
     } catch (err) {
@@ -2310,6 +2338,7 @@ export const firestoreDb = {
     const safeNotes = truncateStr((playerResponseNotes || '').trim(), 400);
     const safeParentName = truncateStr((parentName || 'Wali Murid').trim(), 120);
 
+    let currentOp: OperationType = OperationType.GET;
     try {
       const existingSnap = await getDoc(ref);
       if (existingSnap.exists()) {
@@ -2319,7 +2348,17 @@ export const firestoreDb = {
             'RPE untuk sesi latihan ini sudah dikirim sebelumnya. Jika perlu koreksi, silakan hubungi pelatih.'
           );
         }
-        await updateDoc(ref, {
+
+        const existingParentId =
+          typeof existingData.parentId === 'string' ? existingData.parentId : '';
+        const existingGuardianIds: string[] = Array.isArray(existingData.guardianIds)
+          ? existingData.guardianIds.filter(
+              (g: unknown): g is string => typeof g === 'string' && g.trim().length > 0
+            )
+          : [];
+        const currentUid = auth.currentUser?.uid || '';
+
+        const updatePayload: Record<string, any> = {
           actualDurationMinutes: dur,
           rpe: rpeVal,
           trainingLoad: tlVal,
@@ -2334,7 +2373,19 @@ export const firestoreDb = {
           originalSubmittedByName: safeParentName,
           originalSubmittedAt: serverTimestamp(),
           recordedAt: serverTimestamp(),
-        });
+        };
+
+        if (!existingParentId && player.parentId) {
+          updatePayload.parentId = truncateStr(player.parentId, 128);
+        }
+        if (currentUid && !existingGuardianIds.includes(currentUid)) {
+          updatePayload.guardianIds = Array.from(
+            new Set([...existingGuardianIds, currentUid])
+          ).slice(0, 6);
+        }
+
+        currentOp = OperationType.UPDATE;
+        await updateDoc(ref, updatePayload);
       } else {
         const guardianIds = getPlayerGuardianIds(player);
         const ownerParentId = player.parentId || '';
@@ -2361,8 +2412,10 @@ export const firestoreDb = {
           originalSubmittedAt: serverTimestamp(),
           recordedAt: serverTimestamp(),
         };
+        currentOp = OperationType.CREATE;
         await setDoc(ref, payload);
       }
+      currentOp = OperationType.GET;
       const snap = await getDoc(ref);
       return normalizeDocData<TrainingLoadRecord>(snap.data());
     } catch (err) {
@@ -2372,7 +2425,7 @@ export const firestoreDb = {
       ) {
         throw err;
       }
-      handleFirestoreError(err, OperationType.WRITE, `trainingLoadRecords/${docId}`);
+      handleFirestoreError(err, currentOp, `trainingLoadRecords/${docId}`);
     }
   },
 

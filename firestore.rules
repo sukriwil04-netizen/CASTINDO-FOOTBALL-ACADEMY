@@ -136,6 +136,35 @@ service cloud.firestore {
         (!('trainingLoad' in data) || data.trainingLoad == null || data.trainingLoad == data.actualDurationMinutes * data.rpe);
     }
 
+    function isValidGuardianOwnershipBackfill(playerId) {
+      return (
+        (
+          (!('parentId' in existing()) || existing().parentId == '')
+            ? (
+                !('parentId' in incoming()) ||
+                incoming().parentId == '' ||
+                ('parentId' in get(/databases/$(database)/documents/players/$(playerId)).data &&
+                  incoming().parentId == get(/databases/$(database)/documents/players/$(playerId)).data.parentId)
+              )
+            : incoming().parentId == existing().parentId
+        ) &&
+        (
+          !('guardianIds' in incoming()) ||
+          (('guardianIds' in existing()) && incoming().guardianIds == existing().guardianIds) ||
+          (
+            isValidGuardianIds(incoming()) &&
+            request.auth.uid in incoming().guardianIds &&
+            (!('guardianIds' in existing()) || incoming().guardianIds.hasAll(existing().guardianIds)) &&
+            incoming().guardianIds.size() <= (
+              ('guardianIds' in existing() && existing().guardianIds is list)
+                ? existing().guardianIds.size() + 1
+                : 1
+            )
+          )
+        )
+      );
+    }
+
     function isValidGuardianIds(data) {
       return !('guardianIds' in data) || (
         data.guardianIds is list &&
@@ -1229,7 +1258,10 @@ service cloud.firestore {
     }
 
     match /trainingLoadRecords/{recordId} {
-      allow get: if isStaffForPlayer(existing().playerId) || isGuardianOf(existing());
+      allow get: if isValidId(recordId) && (
+        (isVerifiedUser() && resource == null) ||
+        (resource != null && (isStaffForPlayer(existing().playerId) || isGuardianOf(existing()) || isGuardianOfPlayer(existing().playerId)))
+      );
       allow list: if isStaff() || isGuardianOf(resource.data);
       allow create: if isValidId(recordId) && isValidTrainingLoad(incoming()) && (
         isStaffForPlayer(incoming().playerId) ||
@@ -1252,14 +1284,15 @@ service cloud.firestore {
         (isStaffForPlayer(existing().playerId) && isStaffForPlayer(incoming().playerId)) ||
         (
           isGuardianOfPlayer(existing().playerId) &&
-          isGuardianOf(existing()) &&
           (!('rpe' in existing()) || existing().rpe == null) &&
           incoming().id == existing().id &&
           incoming().sessionId == existing().sessionId &&
           incoming().playerId == existing().playerId &&
           incoming().sessionDate == existing().sessionDate &&
+          isValidGuardianOwnershipBackfill(existing().playerId) &&
           isValidGuardianRpePayload(incoming()) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
+            'parentId', 'guardianIds',
             'actualDurationMinutes', 'rpe', 'trainingLoad', 'playerResponseNotes',
             'rpeStatus', 'rpeSubmittedByRole', 'rpeSubmittedByName', 'submittedAt',
             'originalRpe', 'originalDurationMinutes', 'originalSubmittedByRole',

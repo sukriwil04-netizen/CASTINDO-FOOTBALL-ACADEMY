@@ -113,8 +113,20 @@ function translateTechnicalMessage(rawMessage: string, operationType?: string): 
     return 'Data dengan identitas tersebut sudah terdaftar sebelumnya.';
   }
 
+  if (
+    lower.includes('quota exceeded') ||
+    lower.includes('free daily') ||
+    lower.includes('daily read') ||
+    lower.includes('daily write') ||
+    lower.includes('quota metric') ||
+    ((lower.includes('resource-exhausted') || lower.includes('quota')) &&
+      (operationType === 'get' || operationType === 'list' || !operationType))
+  ) {
+    return 'Kuota harian gratis Firebase Firestore telah tercapai sehingga login dan pembacaan data sementara dibatasi. Kuota akan reset otomatis besok hari (tengah malam waktu Pasifik), atau Administrator dapat memeriksa/meningkatkan paket di Firebase Console.';
+  }
+
   if (lower.includes('resource-exhausted') || lower.includes('quota')) {
-    return 'Batas layanan atau ukuran penyimpanan terlampaui. Coba perkecil ukuran data/foto atau tunggu sebentar.';
+    return 'Batas kuota Firebase atau ukuran data terlampaui. Tunggu beberapa saat atau hubungi Administrator untuk memeriksa kuota Firebase Console.';
   }
 
   if (lower.includes('deadline-exceeded') || lower.includes('timeout')) {
