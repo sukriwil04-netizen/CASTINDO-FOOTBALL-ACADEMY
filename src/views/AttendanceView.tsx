@@ -17,6 +17,15 @@ import {
   Trash2,
   MapPin,
   Edit3,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUpDown,
+  Hand,
+  Shield,
+  Compass,
+  Flame,
+  Filter,
+  X,
 } from 'lucide-react';
 import {
   AttendanceStatus,
@@ -37,6 +46,16 @@ import {
   calculatePlayerAttendanceSummary,
   getWibNowParts,
 } from '../utils/academyAnalytics.ts';
+import {
+  POSITION_GROUP_META,
+  POSITION_GROUP_ORDER,
+  PositionGroupKey,
+  classifyPlayerPositionGroup,
+  deduplicatePlayersById,
+  groupPlayersByPosition,
+  playerMatchesAttendanceSearch,
+  resolvePlayerBirthYear,
+} from '../utils/playerPositionGroups.ts';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 
 interface AttendanceViewProps {
@@ -135,6 +154,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
 
   const [showAllPlayers, setShowAllPlayers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus | 'unrecorded'>('all');
+  const [positionFilter, setPositionFilter] = useState<'all' | PositionGroupKey>('all');
+  const [birthYearFilter, setBirthYearFilter] = useState<string>('all');
+  const [openGroups, setOpenGroups] = useState<Record<PositionGroupKey, boolean>>({
+    goalkeeper: true,
+    defender: true,
+    midfielder: true,
+    forward: true,
+    other: true,
+  });
+  const [touchedPlayerIds, setTouchedPlayerIds] = useState<Set<string>>(() => new Set());
 
   const sessionPlayers = useMemo(() => {
     if (!selectedSession) return [];
@@ -148,7 +178,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       !selectedSession.teamId ||
       selectedSession.teamId === 'all'
     ) {
-      return activePlayers;
+      return deduplicatePlayersById(activePlayers);
     }
 
     const teamFiltered = activePlayers.filter((p) => p.teamId === selectedSession.teamId);
@@ -156,20 +186,37 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       (p) => attendingPlayerIds.has(p.id) && p.teamId !== selectedSession.teamId
     );
 
-    return [...teamFiltered, ...extraAttending];
+    return deduplicatePlayersById([...teamFiltered, ...extraAttending]);
   }, [activePlayers, selectedSession, attendanceRecords, showAllPlayers, canAccessAllTeams]);
 
-  const filteredPlayers = useMemo(() => {
-    if (!searchQuery.trim()) return sessionPlayers;
-    const q = searchQuery.toLowerCase().trim();
-    return sessionPlayers.filter(
-      (p) =>
-        p.fullName.toLowerCase().includes(q) ||
-        p.nickname.toLowerCase().includes(q) ||
-        p.primaryPosition.toLowerCase().includes(q) ||
-        p.id.toLowerCase().includes(q)
-    );
-  }, [sessionPlayers, searchQuery]);
+  const savedAttendancePlayerIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!selectedSession) return set;
+    attendanceRecords.forEach((a) => {
+      if (a.sessionId === selectedSession.id && a.playerId) {
+        set.add(a.playerId);
+      }
+    });
+    return set;
+  }, [attendanceRecords, selectedSession]);
+
+  const isPlayerRecorded = (playerId: string) =>
+    savedAttendancePlayerIds.has(playerId) || touchedPlayerIds.has(playerId);
+
+  const availableBirthYears = useMemo(() => {
+    const years = new Set<number>();
+    sessionPlayers.forEach((p) => {
+      const yr = resolvePlayerBirthYear(p);
+      if (yr !== null) years.add(yr);
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }, [sessionPlayers]);
+
+  const availablePositionFilterKeys = useMemo(() => {
+    const keys = new Set<PositionGroupKey>();
+    sessionPlayers.forEach((p) => keys.add(classifyPlayerPositionGroup(p.primaryPosition)));
+    return POSITION_GROUP_ORDER.filter((k) => k !== 'other' || keys.has('other'));
+  }, [sessionPlayers]);
 
   const [formData, setFormData] = useState<
     Record<
@@ -215,6 +262,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     });
 
     setFormData(initialMap);
+    setTouchedPlayerIds(new Set());
   }, [selectedSession?.id, sessionPlayers.length]);
 
   const handleStatusChange = (playerId: string, status: AttendanceStatus) => {
@@ -235,6 +283,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
         actualMinutes: mins,
       },
     }));
+    setTouchedPlayerIds((prev) => {
+      if (prev.has(playerId)) return prev;
+      const next = new Set(prev);
+      next.add(playerId);
+      return next;
+    });
     setSaveError(null);
   };
 
@@ -246,6 +300,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
         actualMinutes: clampSessionMinutes(minutes, 0),
       },
     }));
+    setTouchedPlayerIds((prev) => {
+      if (prev.has(playerId)) return prev;
+      const next = new Set(prev);
+      next.add(playerId);
+      return next;
+    });
     setSaveError(null);
   };
 
@@ -260,6 +320,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
         notes,
       },
     }));
+    setTouchedPlayerIds((prev) => {
+      if (prev.has(playerId)) return prev;
+      const next = new Set(prev);
+      next.add(playerId);
+      return next;
+    });
     setSaveError(null);
   };
 
@@ -276,6 +342,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       });
       return updated;
     });
+    setTouchedPlayerIds(new Set(sessionPlayers.map((p) => p.id)));
     setSaveError(null);
   };
 
@@ -307,6 +374,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     });
 
     setFormData(initialMap);
+    setTouchedPlayerIds(new Set());
     setSaveError(null);
   };
 
@@ -339,6 +407,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       });
 
       await saveAttendanceBatch(selectedSession.id, recordsToSave);
+      setTouchedPlayerIds(new Set(recordsToSave.map((r) => r.playerId)));
       setSavedCount(recordsToSave.length);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 5000);
@@ -351,9 +420,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   };
 
   const currentCounts = useMemo(() => {
-    const counts = { present: 0, late: 0, excused: 0, sick: 0, absent: 0, totalMinutes: 0 };
+    const counts = {
+      present: 0,
+      late: 0,
+      excused: 0,
+      sick: 0,
+      absent: 0,
+      recorded: 0,
+      unrecorded: 0,
+      totalMinutes: 0,
+    };
     sessionPlayers.forEach((p) => {
       const val = formData[p.id];
+      const recorded = savedAttendancePlayerIds.has(p.id) || touchedPlayerIds.has(p.id);
+      if (recorded) counts.recorded++;
+      else counts.unrecorded++;
+
       if (val) {
         if (counts[val.status] !== undefined) counts[val.status]++;
         counts.totalMinutes += Number(val.actualMinutes) || 0;
@@ -363,7 +445,144 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       }
     });
     return counts;
-  }, [formData, sessionPlayers, selectedSession]);
+  }, [formData, sessionPlayers, selectedSession, savedAttendancePlayerIds, touchedPlayerIds]);
+
+  const filteredPlayers = useMemo(() => {
+    return sessionPlayers.filter((player) => {
+      if (!playerMatchesAttendanceSearch(player, searchQuery)) return false;
+
+      if (positionFilter !== 'all') {
+        if (classifyPlayerPositionGroup(player.primaryPosition) !== positionFilter) return false;
+      }
+
+      if (birthYearFilter !== 'all') {
+        const yr = resolvePlayerBirthYear(player);
+        if (String(yr || '') !== birthYearFilter) return false;
+      }
+
+      if (statusFilter !== 'all') {
+        const recorded = savedAttendancePlayerIds.has(player.id) || touchedPlayerIds.has(player.id);
+        if (statusFilter === 'unrecorded') {
+          if (recorded) return false;
+        } else {
+          const st = formData[player.id]?.status || 'present';
+          if (st !== statusFilter) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    sessionPlayers,
+    searchQuery,
+    positionFilter,
+    birthYearFilter,
+    statusFilter,
+    formData,
+    savedAttendancePlayerIds,
+    touchedPlayerIds,
+  ]);
+
+  const allSquadGroupedCounts = useMemo(() => {
+    const counts: Record<PositionGroupKey, number> = {
+      goalkeeper: 0,
+      defender: 0,
+      midfielder: 0,
+      forward: 0,
+      other: 0,
+    };
+    sessionPlayers.forEach((p) => {
+      counts[classifyPlayerPositionGroup(p.primaryPosition)]++;
+    });
+    return counts;
+  }, [sessionPlayers]);
+
+  const groupedFilteredPlayers = useMemo(
+    () => groupPlayersByPosition(filteredPlayers),
+    [filteredPlayers]
+  );
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'all' ||
+    positionFilter !== 'all' ||
+    birthYearFilter !== 'all';
+
+  const forceExpandMatches =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'all' ||
+    positionFilter !== 'all' ||
+    birthYearFilter !== 'all';
+
+  const handleToggleGroup = (groupKey: PositionGroupKey) => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+  };
+
+  const handleExpandAllGroups = () => {
+    setOpenGroups({
+      goalkeeper: true,
+      defender: true,
+      midfielder: true,
+      forward: true,
+      other: true,
+    });
+  };
+
+  const handleCollapseAllGroups = () => {
+    setOpenGroups({
+      goalkeeper: false,
+      defender: false,
+      midfielder: false,
+      forward: false,
+      other: false,
+    });
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setPositionFilter('all');
+    setBirthYearFilter('all');
+  };
+
+  const getPositionGroupVisual = (key: PositionGroupKey) => {
+    if (key === 'goalkeeper') {
+      return {
+        icon: Hand,
+        badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+        accentClass: 'border-l-amber-500',
+      };
+    }
+    if (key === 'defender') {
+      return {
+        icon: Shield,
+        badgeClass: 'bg-blue-100 text-blue-800 border-blue-200',
+        accentClass: 'border-l-blue-600',
+      };
+    }
+    if (key === 'midfielder') {
+      return {
+        icon: Compass,
+        badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        accentClass: 'border-l-emerald-600',
+      };
+    }
+    if (key === 'forward') {
+      return {
+        icon: Flame,
+        badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+        accentClass: 'border-l-[#F47721]',
+      };
+    }
+    return {
+      icon: Users,
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+      accentClass: 'border-l-slate-400',
+    };
+  };
 
   const attendancePercentage = useMemo(() => {
     if (sessionPlayers.length === 0) return 0;
@@ -943,183 +1162,586 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                     )}
                   </div>
 
-                  <div className="relative w-full md:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#627D98]" />
-                    <input
-                      type="text"
-                      placeholder="Cari atlet / posisi..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
-                    />
+                  <div className="flex items-center gap-2 text-[11px] text-[#475D78] cfa-tabular">
+                    <span>
+                      Persentase Kehadiran:{' '}
+                      <strong className="text-[#0F2744] font-extrabold">{attendancePercentage}%</strong>
+                    </span>
+                    <span className="text-[#C7D8EC]">·</span>
+                    <span>
+                      Total Menit:{' '}
+                      <strong className="text-[#0F2744] font-extrabold">{currentCounts.totalMinutes}m</strong>
+                    </span>
                   </div>
                 </div>
               )}
 
-              {selectedSession ? (
-                filteredPlayers.length > 0 ? (
-                  <div className="bg-white rounded-2xl border border-[#DCE4EE] overflow-hidden">
-                    <div className="px-4 py-3 bg-[#F5F7FA] border-b border-[#DCE4EE] flex flex-wrap justify-between items-center text-xs font-bold text-[#0F2744] gap-2">
-                      <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-[#1D4E89]" />
+              {/* Live Attendance Summary Cards (8 Metrics — clickable quick filters) */}
+              {selectedSession && sessionPlayers.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 cfa-tabular">
+                  {[
+                    {
+                      key: 'total' as const,
+                      label: 'Total Atlet',
+                      value: sessionPlayers.length,
+                      targetFilter: 'all' as const,
+                      tone: 'bg-[#0F2744] text-white border-[#0F2744]',
+                      subTone: 'text-[#C7DCF2]',
+                    },
+                    {
+                      key: 'recorded' as const,
+                      label: 'Sudah Diabsen',
+                      value: currentCounts.recorded,
+                      targetFilter: null,
+                      tone: 'bg-[#EEF4FB] text-[#0F2744] border-[#C7D8EC]',
+                      subTone: 'text-[#1D4E89]',
+                    },
+                    {
+                      key: 'unrecorded' as const,
+                      label: 'Belum Diabsen',
+                      value: currentCounts.unrecorded,
+                      targetFilter: 'unrecorded' as const,
+                      tone:
+                        currentCounts.unrecorded > 0
+                          ? 'bg-slate-50 text-slate-900 border-slate-300'
+                          : 'bg-white text-slate-500 border-[#DCE4EE]',
+                      subTone: 'text-slate-600',
+                    },
+                    {
+                      key: 'present' as const,
+                      label: 'Hadir',
+                      value: currentCounts.present,
+                      targetFilter: 'present' as const,
+                      tone: 'bg-emerald-50 text-emerald-950 border-emerald-200',
+                      subTone: 'text-emerald-700',
+                    },
+                    {
+                      key: 'late' as const,
+                      label: 'Terlambat',
+                      value: currentCounts.late,
+                      targetFilter: 'late' as const,
+                      tone: 'bg-amber-50 text-amber-950 border-amber-200',
+                      subTone: 'text-amber-700',
+                    },
+                    {
+                      key: 'excused' as const,
+                      label: 'Izin',
+                      value: currentCounts.excused,
+                      targetFilter: 'excused' as const,
+                      tone: 'bg-blue-50 text-blue-950 border-blue-200',
+                      subTone: 'text-blue-700',
+                    },
+                    {
+                      key: 'sick' as const,
+                      label: 'Sakit',
+                      value: currentCounts.sick,
+                      targetFilter: 'sick' as const,
+                      tone: 'bg-purple-50 text-purple-950 border-purple-200',
+                      subTone: 'text-purple-700',
+                    },
+                    {
+                      key: 'absent' as const,
+                      label: 'Absen',
+                      value: currentCounts.absent,
+                      targetFilter: 'absent' as const,
+                      tone: 'bg-rose-50 text-rose-950 border-rose-200',
+                      subTone: 'text-rose-700',
+                    },
+                  ].map((card) => {
+                    const isActive = card.targetFilter !== null && statusFilter === card.targetFilter;
+                    const isInteractive = card.targetFilter !== null;
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        disabled={!isInteractive}
+                        onClick={() => {
+                          if (!card.targetFilter) return;
+                          setStatusFilter((prev) =>
+                            prev === card.targetFilter && card.targetFilter !== 'all'
+                              ? 'all'
+                              : card.targetFilter!
+                          );
+                        }}
+                        className={`p-3 rounded-xl border text-left transition-all ${card.tone} ${
+                          isInteractive ? 'cursor-pointer hover:brightness-[0.98]' : 'cursor-default'
+                        } ${isActive ? 'ring-2 ring-[#F47721] ring-offset-1' : ''}`}
+                      >
+                        <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${card.subTone}`}>
+                          {card.label}
+                        </div>
+                        <div className="font-display text-xl sm:text-2xl font-extrabold leading-tight mt-0.5">
+                          {card.value}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Search, Filters & Accordion Controls */}
+              {selectedSession && (
+                <div className="bg-white rounded-2xl border border-[#DCE4EE] overflow-hidden">
+                  <div className="p-4 bg-[#F5F7FA] border-b border-[#DCE4EE] space-y-3">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#0F2744]">
+                        <Users className="w-4 h-4 text-[#1D4E89] shrink-0" />
                         <span>
-                          Daftar Pemain ({filteredPlayers.length} dari {sessionPlayers.length}{' '}
-                          Atlet)
+                          Daftar Pemain ({filteredPlayers.length} dari {sessionPlayers.length} Atlet)
+                        </span>
+                        <span className="hidden md:inline text-[11px] text-[#475D78] font-normal">
+                          · Dikelompokkan berdasarkan posisi & diurutkan alfabetis
                         </span>
                       </div>
-                      <span className="text-[11px] text-[#475D78] font-normal">
-                        Pilih status kehadiran & sesuaikan menit aktual jika terlambat/cedera
-                      </span>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExpandAllGroups}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#0F2744] bg-white hover:bg-[#EEF4FB] border border-[#DCE4EE] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <ChevronsUpDown className="w-3.5 h-3.5 text-[#1D4E89]" />
+                          <span>Buka Semua</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCollapseAllGroups}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#475D78] bg-white hover:bg-[#EEF4FB] border border-[#DCE4EE] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                          <span>Tutup Semua</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="divide-y divide-[#DCE4EE]">
-                      {filteredPlayers.map((player) => {
-                        const current = formData[player.id] || {
-                          status: 'present',
-                          actualMinutes: selectedSession.actualDurationMinutes || 75,
-                          notes: '',
-                        };
+                    {/* Search Bar & Dropdown Filters */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <div className="relative md:col-span-5">
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#627D98]" />
+                        <input
+                          type="text"
+                          placeholder="Cari nama lengkap, panggilan, atau ID atlet..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className="w-full pl-9 pr-8 py-2 text-xs font-medium bg-white border border-[#DCE4EE] rounded-xl text-[#0F2744] placeholder:text-[#627D98] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Hapus pencarian"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[#627D98] hover:text-[#0F2744] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <select
+                          aria-label="Filter posisi"
+                          value={positionFilter}
+                          onChange={(e) =>
+                            setPositionFilter(e.target.value as 'all' | PositionGroupKey)
+                          }
+                          className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                        >
+                          <option value="all">Semua Posisi</option>
+                          {availablePositionFilterKeys.map((key) => (
+                            <option key={key} value={key}>
+                              {POSITION_GROUP_META[key].label} ({allSquadGroupedCounts[key]})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <select
+                          aria-label="Filter tahun kelahiran"
+                          value={birthYearFilter}
+                          onChange={(e) => setBirthYearFilter(e.target.value)}
+                          className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                        >
+                          <option value="all">Semua Usia</option>
+                          {availableBirthYears.map((yr) => {
+                            const refYear = Number.parseInt(
+                              (selectedSession?.date || String(new Date().getFullYear())).slice(0, 4),
+                              10
+                            );
+                            const approxAge = Number.isFinite(refYear) ? refYear - yr : null;
+                            return (
+                              <option key={yr} value={String(yr)}>
+                                {yr}
+                                {approxAge !== null && approxAge > 0 && approxAge < 30
+                                  ? ` (U-${approxAge})`
+                                  : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <select
+                          aria-label="Filter status kehadiran"
+                          value={statusFilter}
+                          onChange={(e) =>
+                            setStatusFilter(e.target.value as 'all' | AttendanceStatus | 'unrecorded')
+                          }
+                          className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                        >
+                          <option value="all">Semua Status</option>
+                          <option value="present">Hadir ({currentCounts.present})</option>
+                          <option value="late">Terlambat ({currentCounts.late})</option>
+                          <option value="excused">Izin ({currentCounts.excused})</option>
+                          <option value="sick">Sakit ({currentCounts.sick})</option>
+                          <option value="absent">Absen ({currentCounts.absent})</option>
+                          <option value="unrecorded">
+                            Belum Diabsen ({currentCounts.unrecorded})
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Quick Status Filter Pills */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-[#475D78] inline-flex items-center gap-1 mr-1">
+                          <Filter className="w-3 h-3 text-[#1D4E89]" />
+                          <span>Filter Cepat:</span>
+                        </span>
+                        {(
+                          [
+                            { id: 'all', label: 'Semua Pemain', count: sessionPlayers.length },
+                            { id: 'present', label: 'Hadir', count: currentCounts.present },
+                            { id: 'late', label: 'Terlambat', count: currentCounts.late },
+                            { id: 'excused', label: 'Izin', count: currentCounts.excused },
+                            { id: 'sick', label: 'Sakit', count: currentCounts.sick },
+                            { id: 'absent', label: 'Absen', count: currentCounts.absent },
+                            { id: 'unrecorded', label: 'Belum Diabsen', count: currentCounts.unrecorded },
+                          ] as const
+                        ).map((pill) => {
+                          const active = statusFilter === pill.id;
+                          return (
+                            <button
+                              key={pill.id}
+                              type="button"
+                              onClick={() => setStatusFilter(pill.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 cfa-tabular ${
+                                active
+                                  ? 'bg-[#0F2744] text-white border-[#0F2744]'
+                                  : 'bg-white text-[#475D78] border-[#DCE4EE] hover:bg-[#EEF4FB] hover:text-[#0F2744]'
+                              }`}
+                            >
+                              {pill.label} ({pill.count})
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="text-[11px] font-bold text-[#C2540A] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Reset Semua Filter
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Position-Grouped Accordion Body */}
+                  {groupedFilteredPlayers.length > 0 ? (
+                    <div className="p-3 sm:p-4 space-y-3 bg-[#F8FAFC]">
+                      {groupedFilteredPlayers.map((bucket) => {
+                        const visual = getPositionGroupVisual(bucket.key);
+                        const GroupIcon = visual.icon;
+                        const isOpen = forceExpandMatches || Boolean(openGroups[bucket.key]);
+                        const totalInSquadGroup = allSquadGroupedCounts[bucket.key] || bucket.players.length;
+                        const groupStatusCounts = bucket.players.reduce(
+                          (acc, p) => {
+                            const st = formData[p.id]?.status || 'present';
+                            acc[st]++;
+                            return acc;
+                          },
+                          { present: 0, late: 0, excused: 0, sick: 0, absent: 0 } as Record<
+                            AttendanceStatus,
+                            number
+                          >
+                        );
 
                         return (
-                          <div
-                            key={player.id}
-                            className="p-3.5 sm:p-4 hover:bg-[#F5F7FA] transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                          <section
+                            key={bucket.key}
+                            className={`bg-white rounded-2xl border border-[#DCE4EE] border-l-4 ${visual.accentClass} overflow-hidden shadow-2xs`}
                           >
-                            <div className="flex items-center space-x-3 min-w-56">
-                              <div className="w-9 h-9 rounded-xl bg-[#0F2744] text-white font-bold flex items-center justify-center text-xs shrink-0">
-                                {player.nickname
-                                  ? player.nickname.charAt(0)
-                                  : player.fullName.charAt(0)}
-                              </div>
-                              <div>
-                                <div className="font-bold text-[#0F2744] text-xs sm:text-sm">
-                                  {player.fullName}{' '}
-                                  <span className="text-[11px] text-[#475D78] font-normal">
-                                    ({player.nickname})
-                                  </span>
+                            {/* Group Header (Accordion Toggle) */}
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              onClick={() => handleToggleGroup(bucket.key)}
+                              className="w-full px-4 py-3.5 bg-white hover:bg-[#F5F7FA] transition-colors flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div
+                                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${visual.badgeClass}`}
+                                >
+                                  <GroupIcon className="w-4 h-4" />
                                 </div>
-                                <div className="text-[11px] text-[#475D78]">
-                                  {player.id} · {player.primaryPosition} · Lahir{' '}
-                                  {player.birthYear || player.birthDate?.slice(0, 4)}
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="font-display font-extrabold text-sm text-[#0F2744]">
+                                      {bucket.meta.label}
+                                    </h3>
+                                    <span className="px-2 py-0.5 rounded-md bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-[11px] font-bold cfa-tabular">
+                                      {hasActiveFilters
+                                        ? `${bucket.players.length} / ${totalInSquadGroup} Atlet`
+                                        : `${bucket.players.length} Atlet`}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#475D78] mt-0.5 cfa-tabular">
+                                    <span className="text-emerald-700 font-semibold">
+                                      {groupStatusCounts.present} Hadir
+                                    </span>
+                                    {groupStatusCounts.late > 0 && (
+                                      <span className="text-amber-700 font-semibold">
+                                        · {groupStatusCounts.late} Terlambat
+                                      </span>
+                                    )}
+                                    {groupStatusCounts.excused > 0 && (
+                                      <span className="text-blue-700 font-semibold">
+                                        · {groupStatusCounts.excused} Izin
+                                      </span>
+                                    )}
+                                    {groupStatusCounts.sick > 0 && (
+                                      <span className="text-purple-700 font-semibold">
+                                        · {groupStatusCounts.sick} Sakit
+                                      </span>
+                                    )}
+                                    {groupStatusCounts.absent > 0 && (
+                                      <span className="text-rose-700 font-semibold">
+                                        · {groupStatusCounts.absent} Absen
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {(
-                                ['present', 'late', 'excused', 'sick', 'absent'] as AttendanceStatus[]
-                              ).map((st) => {
-                                const isSelected = current.status === st;
-                                const badge = ATTENDANCE_BADGES[st];
-                                return (
-                                  <button
-                                    key={st}
-                                    type="button"
-                                    onClick={() => handleStatusChange(player.id, st)}
-                                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                                      isSelected
-                                        ? `${badge.bg} ring-2 ring-[#0F2744]`
-                                        : 'bg-[#F5F7FA] text-[#475D78] hover:bg-[#EEF4FB] border border-[#DCE4EE]'
-                                    }`}
-                                  >
-                                    {badge.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F7FA] border border-[#DCE4EE] text-[11px] font-bold text-[#0F2744] shrink-0">
+                                <span>{isOpen ? 'Tutup' : 'Buka'}</span>
+                                {isOpen ? (
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                              </span>
+                            </button>
 
-                            <div className="flex items-center space-x-2 pt-1 md:pt-0">
-                              <div className="flex items-center space-x-1">
-                                <label className="text-[11px] font-semibold text-[#475D78] whitespace-nowrap">
-                                  Menit:
-                                </label>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="180"
-                                  value={current.actualMinutes}
-                                  onChange={(e) =>
-                                    handleMinutesChange(player.id, Number(e.target.value))
-                                  }
-                                  disabled={
-                                    current.status === 'absent' ||
-                                    current.status === 'sick' ||
-                                    current.status === 'excused'
-                                  }
-                                  className="w-16 px-2 py-1 border border-[#DCE4EE] rounded-lg text-center font-bold text-[#0F2744] cfa-tabular focus:ring-2 focus:ring-[#1D4E89] disabled:bg-gray-100 disabled:text-gray-400"
-                                />
+                            {/* Group Athlete Rows */}
+                            {isOpen && (
+                              <div className="divide-y divide-[#E6ECF3] border-t border-[#DCE4EE]">
+                                {bucket.players.map((player) => {
+                                  const current = formData[player.id] || {
+                                    status: 'present',
+                                    actualMinutes: selectedSession.actualDurationMinutes || 75,
+                                    notes: '',
+                                  };
+                                  const recorded = isPlayerRecorded(player.id);
+                                  const birthYr = resolvePlayerBirthYear(player);
+
+                                  return (
+                                    <div
+                                      key={player.id}
+                                      className="p-4 hover:bg-[#F8FAFC] transition-colors flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 text-xs"
+                                    >
+                                      {/* Athlete Identity */}
+                                      <div className="flex items-start sm:items-center gap-3 min-w-0 xl:w-[300px] xl:shrink-0">
+                                        <div className="w-10 h-10 rounded-xl bg-[#0F2744] text-white font-display font-extrabold flex items-center justify-center text-sm shrink-0">
+                                          {(player.nickname || player.fullName || '?')
+                                            .charAt(0)
+                                            .toUpperCase()}
+                                        </div>
+                                        <div className="min-w-0 space-y-0.5">
+                                          <div className="font-bold text-[#0F2744] text-sm leading-snug">
+                                            {player.fullName}{' '}
+                                            {player.nickname && (
+                                              <span className="text-xs text-[#627D98] font-normal">
+                                                ({player.nickname})
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#475D78]">
+                                            <span className="font-mono">{player.id}</span>
+                                            <span>·</span>
+                                            <span>{player.primaryPosition || 'Belum diisi'}</span>
+                                            {birthYr && (
+                                              <>
+                                                <span>·</span>
+                                                <span className="cfa-tabular">Lahir {birthYr}</span>
+                                              </>
+                                            )}
+                                            {!recorded && (
+                                              <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-semibold">
+                                                Belum diabsen
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Attendance Status Buttons */}
+                                      <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5">
+                                        {(
+                                          [
+                                            'present',
+                                            'late',
+                                            'excused',
+                                            'sick',
+                                            'absent',
+                                          ] as AttendanceStatus[]
+                                        ).map((st) => {
+                                          const isSelected = current.status === st;
+                                          const badge = ATTENDANCE_BADGES[st];
+                                          return (
+                                            <button
+                                              key={st}
+                                              type="button"
+                                              onClick={() => handleStatusChange(player.id, st)}
+                                              className={`px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-[34px] text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                                                isSelected
+                                                  ? `${badge.bg} ring-2 ring-[#0F2744]`
+                                                  : 'bg-[#F5F7FA] text-[#475D78] hover:bg-[#EEF4FB] border-[#DCE4EE]'
+                                              }`}
+                                            >
+                                              {badge.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+
+                                      {/* Actual Minutes & Optional Notes */}
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-0.5 xl:pt-0 xl:shrink-0">
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <label
+                                            htmlFor={`att-mins-${player.id}`}
+                                            className="text-[11px] font-semibold text-[#475D78] whitespace-nowrap"
+                                          >
+                                            Menit:
+                                          </label>
+                                          <input
+                                            id={`att-mins-${player.id}`}
+                                            type="number"
+                                            min="0"
+                                            max="180"
+                                            value={current.actualMinutes}
+                                            onChange={(e) =>
+                                              handleMinutesChange(player.id, Number(e.target.value))
+                                            }
+                                            disabled={
+                                              current.status === 'absent' ||
+                                              current.status === 'sick' ||
+                                              current.status === 'excused'
+                                            }
+                                            className="w-20 px-2.5 py-2 sm:py-1.5 border border-[#DCE4EE] rounded-lg text-center font-bold text-[#0F2744] bg-white cfa-tabular focus:ring-2 focus:ring-[#1D4E89] disabled:bg-gray-100 disabled:text-gray-400"
+                                          />
+                                        </div>
+
+                                        <input
+                                          type="text"
+                                          placeholder="Catatan kehadiran (opsional)..."
+                                          value={current.notes}
+                                          onChange={(e) =>
+                                            handleNotesChange(player.id, e.target.value)
+                                          }
+                                          className="flex-1 sm:w-52 px-3 py-2 sm:py-1.5 text-xs bg-white border border-[#DCE4EE] rounded-lg text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] placeholder:text-[#627D98]"
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-
-                              <input
-                                type="text"
-                                placeholder="Catatan kehadiran (opsional)..."
-                                value={current.notes}
-                                onChange={(e) => handleNotesChange(player.id, e.target.value)}
-                                className="flex-1 md:w-48 px-2.5 py-1 text-xs border border-[#DCE4EE] rounded-lg text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] placeholder:text-[#627D98]"
-                              />
-                            </div>
-                          </div>
+                            )}
+                          </section>
                         );
                       })}
                     </div>
-
-                    <div className="p-4 bg-[#F5F7FA] border-t border-[#DCE4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="text-xs text-[#475D78] cfa-tabular">
-                        <span>
-                          Total Menit Partisipasi Skuad:{' '}
-                          <strong className="text-[#0F2744]">
-                            {currentCounts.totalMinutes} Menit
-                          </strong>
-                        </span>
-                        <span className="hidden sm:inline">
-                          {' '}
-                          · Tersinkronisasi langsung ke analitik Foster RPE.
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={isSubmitting || sessionPlayers.length === 0}
-                        className="inline-flex items-center justify-center space-x-1.5 px-6 py-2.5 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#163C6B] rounded-xl transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            <span>Menyimpan Presensi...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Save className="w-4 h-4" />
-                            <span>Simpan Seluruh Presensi ({sessionPlayers.length} Pemain)</span>
-                          </>
-                        )}
-                      </button>
+                  ) : (
+                    <div className="p-8 text-center text-xs text-[#475D78] bg-white">
+                      {hasActiveFilters ? (
+                        <div className="space-y-2">
+                          <p className="font-bold text-[#0F2744]">
+                            Tidak ada atlet yang cocok dengan pencarian atau filter yang dipilih.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="px-4 py-2 rounded-xl bg-[#EEF4FB] hover:bg-[#DCE9F7] text-[#1D4E89] font-bold cursor-pointer"
+                          >
+                            Reset Semua Filter
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="font-bold text-[#0F2744] mb-1">
+                            Belum ada atlet aktif terdaftar pada sesi tim ini.
+                          </p>
+                          {canAccessAllTeams && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllPlayers(true)}
+                              className="text-xs text-[#1D4E89] hover:underline cursor-pointer"
+                            >
+                              Tampilkan Seluruh Skuad Akademi
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
+                  )}
+
+                  {/* Footer Save Bar */}
+                  <div className="p-4 bg-[#F5F7FA] border-t border-[#DCE4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs text-[#475D78] cfa-tabular">
+                      <span>
+                        Total Menit Partisipasi Skuad:{' '}
+                        <strong className="text-[#0F2744]">
+                          {currentCounts.totalMinutes} Menit
+                        </strong>
+                      </span>
+                      <span className="hidden sm:inline">
+                        {' '}
+                        · Sudah diabsen:{' '}
+                        <strong className="text-[#0F2744]">
+                          {currentCounts.recorded}/{sessionPlayers.length}
+                        </strong>
+                        {' '}· Tersinkronisasi langsung ke analitik Foster RPE.
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSave}
+                      disabled={isSubmitting || sessionPlayers.length === 0}
+                      className="inline-flex items-center justify-center space-x-1.5 px-6 py-2.5 text-xs font-bold text-white bg-[#1D4E89] hover:bg-[#163C6B] rounded-xl transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Menyimpan Presensi...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" />
+                          <span>Simpan Seluruh Presensi ({sessionPlayers.length} Pemain)</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                ) : (
-                  <div className="bg-white p-8 rounded-2xl border border-[#DCE4EE] text-center text-xs text-[#475D78]">
-                    {searchQuery ? (
-                      <div>
-                        <p className="font-bold text-[#0F2744] mb-1">
-                          Tidak ada atlet yang cocok dengan kata kunci "{searchQuery}"
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setSearchQuery('')}
-                          className="text-xs text-[#1D4E89] hover:underline cursor-pointer"
-                        >
-                          Hapus Filter Pencarian
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        Belum ada pemain aktif yang terdaftar di tim {sessionTeam?.name}.
-                      </div>
-                    )}
-                  </div>
-                )
-              ) : (
+                </div>
+              )}
+
+              {!selectedSession && (
                 <div className="bg-white p-12 rounded-2xl border border-[#DCE4EE] text-center text-[#475D78]">
                   <CalendarCheck className="w-12 h-12 mx-auto mb-2 opacity-40" />
                   <p className="text-xs">
