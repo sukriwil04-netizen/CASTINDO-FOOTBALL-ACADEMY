@@ -6,6 +6,7 @@ import {
   CoachAttendanceRecord,
   CoachBoard,
   CoachEducationProgress,
+  CoachLogbook,
   CoachProfile,
   LtadGoal,
   MotorTest,
@@ -82,6 +83,7 @@ interface DataContextType {
   academyEvents: AcademyEvent[];
   coachProfiles: CoachProfile[];
   coachBoards: CoachBoard[];
+  coachLogbooks: CoachLogbook[];
   registrations: PlayerRegistration[];
   pendingRegistrationsCount: number;
 
@@ -192,6 +194,13 @@ interface DataContextType {
   deleteCoachProfile: (id: string) => Promise<boolean>;
   saveCoachBoard: (data: Partial<CoachBoard>, id?: string) => Promise<CoachBoard>;
   deleteCoachBoard: (id: string) => Promise<boolean>;
+  saveCoachLogbook: (data: Partial<CoachLogbook>, id?: string) => Promise<CoachLogbook>;
+  reviewCoachLogbook: (params: {
+    id: string;
+    status: 'Lengkap' | 'Perlu revisi';
+    adminFeedback: string;
+  }) => Promise<CoachLogbook>;
+  deleteCoachLogbook: (id: string) => Promise<boolean>;
 
   // Team Mutators
   createTeam: (t: Partial<Team>) => Promise<Team>;
@@ -727,6 +736,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const deleteCoachBoard = (id: string) =>
     withSave(() => firestoreDb.deleteCoachBoard(id));
 
+  const saveCoachLogbook = (data: Partial<CoachLogbook>, id?: string) =>
+    withSave(() =>
+      firestoreDb.saveCoachLogbook(data, id, {
+        isAdmin: currentUser?.role === 'admin',
+      })
+    );
+  const reviewCoachLogbook = (params: {
+    id: string;
+    status: 'Lengkap' | 'Perlu revisi';
+    adminFeedback: string;
+  }) =>
+    withSave(() =>
+      firestoreDb.reviewCoachLogbook({
+        ...params,
+        reviewerUid: currentUser?.id || auth.currentUser?.uid || 'admin',
+        reviewerName: currentUser?.name || auth.currentUser?.displayName || 'Administrator CFA',
+      })
+    );
+  const deleteCoachLogbook = (id: string) =>
+    withSave(() => firestoreDb.deleteCoachLogbook(id));
+
   // Teams & Motor Tests Protocols
   const createTeam = (t: Partial<Team>) => withSave(() => firestoreDb.saveTeam(t));
   const updateTeam = (id: string, t: Partial<Team>) => withSave(() => firestoreDb.saveTeam(t, id));
@@ -957,6 +987,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return all.filter((b) => b && (b.teamId === 'all' || b.teamId === coachTeamScope));
   }, [database?.coachBoards, coachTeamScope]);
 
+  const coachLogbooks = useMemo(() => {
+    const all = database?.coachLogbooks || [];
+    if (currentUser?.role === 'admin') return all;
+    if (currentUser?.role === 'parent') return [];
+    const uid = currentUser?.id || auth.currentUser?.uid || '';
+    return all.filter((lb) => lb && (!uid || lb.coachId === uid));
+  }, [database?.coachLogbooks, currentUser?.role, currentUser?.id]);
+
   const registrations = useMemo(
     () => database.playerRegistrations || [],
     [database.playerRegistrations]
@@ -1167,6 +1205,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         academyEvents,
         coachProfiles,
         coachBoards,
+        coachLogbooks,
         createPlayer,
         updatePlayer,
         archivePlayer,
@@ -1201,6 +1240,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteCoachProfile,
         saveCoachBoard,
         deleteCoachBoard,
+        saveCoachLogbook,
+        reviewCoachLogbook,
+        deleteCoachLogbook,
         registrations,
         pendingRegistrationsCount,
         createRegistration,

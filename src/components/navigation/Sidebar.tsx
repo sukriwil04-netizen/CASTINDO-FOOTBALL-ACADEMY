@@ -25,6 +25,7 @@ import {
   UserCog,
   Compass,
   Presentation,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
@@ -49,6 +50,7 @@ export type NavTab =
   | 'coaches'
   | 'how-academy-works'
   | 'coach-board'
+  | 'coach-logbook'
   | 'reports'
   | 'promotion'
   | 'parent-management'
@@ -93,6 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     academyEvents,
     coachProfiles,
     coachBoards,
+    coachLogbooks,
     promotionReviews,
     pendingRegistrationsCount,
     pendingLinkRequestsCount,
@@ -150,6 +153,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         label: 'Coach Board (Papan Taktik)',
         icon: Presentation,
         badge: coachBoards.length > 0 ? coachBoards.length : undefined,
+      },
+      {
+        id: 'coach-logbook' as NavTab,
+        label: 'Coach Logbook',
+        icon: ClipboardCheck,
+        badge: coachLogbooks.length > 0 ? coachLogbooks.length : undefined,
+        alert: coachLogbooks.some((lb) => lb.status === 'Perlu revisi' || (isAdmin && lb.status === 'Menunggu evaluasi')),
       },
       {
         id: 'events' as NavTab,
@@ -232,6 +242,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isAdmin,
     sessions.length,
     coachBoards.length,
+    coachLogbooks,
     academyEvents.length,
     coachProfiles.length,
     activePlayers.length,

@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Link2,
   Maximize2,
   Minimize2,
   MousePointer2,
@@ -67,6 +68,13 @@ import { ActiveDrawConfig, CoachBoardCanvas } from '../components/coach-board/Co
 import { CoachBoardPanels } from '../components/coach-board/CoachBoardPanels.tsx';
 import { CoachBoardHome } from '../components/coach-board/CoachBoardHome.tsx';
 import { NewBoardCreationParams, NewBoardModal } from '../components/coach-board/NewBoardModal.tsx';
+import { SessionReferenceModal } from '../components/coach-board/SessionReferenceModal.tsx';
+import {
+  formatSessionOptionLabel,
+  getBoardsForSessionId,
+  resolveBoardSessionRef,
+} from '../utils/coachBoardSessionLink.ts';
+import { formatIndonesianDate } from '../utils/formatters.ts';
 
 const BOARD_CATEGORIES: CoachBoardCategory[] = [
   'Taktik Pertandingan',
@@ -119,10 +127,21 @@ function EaseCurveIcon({ ease }: { ease: BoardEaseType }) {
   );
 }
 
-export const CoachBoardView: React.FC = () => {
+interface CoachBoardViewProps {
+  initialSessionId?: string | null;
+  onClearInitialSessionId?: () => void;
+  onNavigateToSessions?: (sessionId: string) => void;
+}
+
+export const CoachBoardView: React.FC<CoachBoardViewProps> = ({
+  initialSessionId,
+  onClearInitialSessionId,
+  onNavigateToSessions,
+}) => {
   const { currentUser, isAdmin } = useAuth();
   const {
     teams,
+    sessions,
     selectedTeamId,
     activePlayers,
     coachBoards,
@@ -165,11 +184,14 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
   const [boardSport, setBoardSport] = useState<CoachBoardSport>('Football');
   const [boardCategory, setBoardCategory] = useState<CoachBoardCategory>('Taktik Pertandingan');
   const [boardTeamId, setBoardTeamId] = useState<string>(coachScopedTeamId || selectedTeamId || 'all');
+  const [boardSessionId, setBoardSessionId] = useState<string>('');
   const [boardNotes, setBoardNotes] = useState<string>('');
   const [pitchType, setPitchType] = useState<PitchType>('full');
   const [fieldAppearance, setFieldAppearance] = useState<PitchAppearanceConfig>(
     DEFAULT_FIELD_APPEARANCE
   );
+  const [sessionFilterId, setSessionFilterId] = useState<string | null>(initialSessionId || null);
+  const [sessionDetailBoard, setSessionDetailBoard] = useState<CoachBoard | null>(null);
 
   // Keyframe animation state
   const [frames, setFrames] = useState<CoachBoardFrame[]>(() => [createEmptyFrame(1.0)]);
@@ -224,6 +246,23 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
       setBoardTeamId(coachScopedTeamId);
     }
   }, [coachScopedTeamId]);
+
+  useEffect(() => {
+    if (initialSessionId) {
+      setSessionFilterId(initialSessionId);
+      setScreenMode('home');
+    }
+  }, [initialSessionId]);
+
+  const activeBoardSessionRef = useMemo(
+    () => resolveBoardSessionRef({ sessionId: boardSessionId, teamId: boardTeamId }, sessions, teams),
+    [boardSessionId, boardTeamId, sessions, teams]
+  );
+
+  const sortedSessions = useMemo(
+    () => [...sessions].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [sessions]
+  );
 
   // Playback engine (requestAnimationFrame interpolating keyframes)
   useEffect(() => {
@@ -481,6 +520,7 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
     setBoardSport(params.sport);
     setBoardCategory(params.category);
     setBoardTeamId(params.teamId);
+    setBoardSessionId(params.sessionId || '');
     setBoardNotes('');
     setPitchType(params.pitchType);
     setFieldAppearance(params.fieldAppearance);
@@ -499,6 +539,7 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
     setBoardSport(board.sport || 'Football');
     setBoardCategory(board.category);
     setBoardTeamId(board.teamId);
+    setBoardSessionId(board.sessionId || '');
     setBoardNotes(board.notes || '');
     setPitchType(board.pitchType || 'full');
     setFieldAppearance(board.fieldAppearance || DEFAULT_FIELD_APPEARANCE);
@@ -600,6 +641,7 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
           sport: boardSport,
           category: boardCategory,
           teamId: coachScopedTeamId || boardTeamId || 'all',
+          sessionId: boardSessionId.trim(),
           pitchType,
           fieldAppearance,
           coachId: currentUser.id,
@@ -749,11 +791,19 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
       {screenMode === 'home' && (
         <CoachBoardHome
           boards={coachBoards}
+          sessions={sessions}
+          teams={teams}
+          sessionFilterId={sessionFilterId}
           currentUserId={currentUser?.id}
           isAdmin={isAdmin}
           isHeadCoach={isHeadCoach}
           onOpenNewModal={() => setIsNewModalOpen(true)}
           onOpenBoard={handleLoadSavedBoard}
+          onOpenSessionDetail={(board) => setSessionDetailBoard(board)}
+          onClearSessionFilter={() => {
+            setSessionFilterId(null);
+            onClearInitialSessionId?.();
+          }}
           onImportBoardFile={handleImportBoardFile}
           onDeleteBoards={handleDeleteBoardsBulk}
           onSaveBoardNotes={handleSaveBoardNotes}
@@ -791,6 +841,39 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
                     {activeBoardId ? ' · Tersimpan' : ''}
                   </span>
                 </div>
+                {activeBoardSessionRef.status !== 'standalone' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSessionDetailBoard({
+                        id: activeBoardId || 'preview',
+                        title: boardTitle,
+                        category: boardCategory,
+                        teamId: boardTeamId,
+                        sessionId: boardSessionId,
+                        pitchType,
+                        coachId: currentUser?.id || '',
+                        coachName: currentUser?.name || '',
+                        frames,
+                        createdAt: '',
+                        updatedAt: '',
+                      })
+                    }
+                    className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap transition-colors ${
+                      activeBoardSessionRef.status === 'linked'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                        : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                    }`}
+                    title="Lihat detail sesi latihan terhubung"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>
+                      {activeBoardSessionRef.session
+                        ? `${activeBoardSessionRef.session.focus} · ${formatIndonesianDate(activeBoardSessionRef.session.date)}`
+                        : `ID: ${activeBoardSessionRef.sessionId}`}
+                    </span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1541,8 +1624,10 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
         isOpen={isNewModalOpen}
         defaultCategory={boardCategory}
         defaultTeamId={boardTeamId}
+        defaultSessionId={sessionFilterId || undefined}
         coachScopedTeamId={coachScopedTeamId}
         visibleTeams={visibleTeams}
+        sessions={sessions}
         categories={BOARD_CATEGORIES}
         onClose={() => setIsNewModalOpen(false)}
         onCreate={handleCreateFromNewModal}
@@ -1616,6 +1701,30 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#0F2744] mb-1">
+                  Hubungkan ke Sesi Latihan (Opsional)
+                </label>
+                <select
+                  value={boardSessionId}
+                  onChange={(e) => setBoardSessionId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE4EE] bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1D4E89]"
+                >
+                  <option value="">Mandiri (belum terhubung ke jadwal sesi)</option>
+                  {sortedSessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {formatSessionOptionLabel(s, visibleTeams)}
+                    </option>
+                  ))}
+                </select>
+                {activeBoardSessionRef.session && (
+                  <p className="text-[11px] text-emerald-700 mt-1">
+                    Terhubung: {formatIndonesianDate(activeBoardSessionRef.session.date)} ·{' '}
+                    {activeBoardSessionRef.session.time} · {activeBoardSessionRef.session.coachName}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1791,6 +1900,24 @@ const DEFAULT_FIELD_APPEARANCE: PitchAppearanceConfig = {
           </div>
         </div>
       )}
+
+      {/* Read-Only Live Session Reference Detail Modal */}
+      {sessionDetailBoard && (() => {
+        const ref = resolveBoardSessionRef(sessionDetailBoard, sessions, teams);
+        const count = ref.sessionId
+          ? getBoardsForSessionId(coachBoards, ref.sessionId).length
+          : 0;
+        return (
+          <SessionReferenceModal
+            session={ref.session}
+            missingSessionId={ref.status === 'missing_session' ? ref.sessionId : null}
+            teams={teams}
+            linkedBoardsCount={count}
+            onClose={() => setSessionDetailBoard(null)}
+            onNavigateToSessions={onNavigateToSessions}
+          />
+        );
+      })()}
     </div>
   );
 };

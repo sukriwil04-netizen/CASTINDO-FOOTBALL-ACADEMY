@@ -790,12 +790,59 @@ export interface CoachBoard {
   sport?: CoachBoardSport;
   category: CoachBoardCategory;
   teamId: string;
+  sessionId?: string;
   pitchType: PitchType;
   fieldAppearance?: PitchAppearanceConfig;
   coachId: string;
   coachName: string;
   notes?: string;
   frames: CoachBoardFrame[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CoachLogbookStatus =
+  | 'Belum diisi'
+  | 'Draft'
+  | 'Menunggu evaluasi'
+  | 'Lengkap'
+  | 'Perlu revisi';
+
+export type CoachLogbookActivityType =
+  | 'Sesi Latihan'
+  | 'Pertandingan'
+  | 'Recovery'
+  | 'Tactical Review'
+  | 'Evaluasi Individu';
+
+export interface CoachLogbook {
+  id: string;
+  sessionId?: string;
+  coachBoardIds: string[];
+  teamId: string;
+  coachId: string;
+  coachName: string;
+  date: string; // 'YYYY-MM-DD'
+  activityType: CoachLogbookActivityType;
+  trainingTopic: string;
+  trainingObjective: string;
+  plannedDurationMinutes: number;
+  actualDurationMinutes: number;
+  plannedSummary: string;
+  realizationSummary: string;
+  realizationConfirmed: boolean;
+  attendancePresentCount: number;
+  attendanceTotalCount: number;
+  evaluationNotes: string;
+  playerHighlights: string;
+  challengesAndObstacles: string;
+  recommendations: string;
+  status: CoachLogbookStatus;
+  adminFeedback?: string;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  submittedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -819,6 +866,7 @@ export interface AcademyDatabase {
   academyEvents?: AcademyEvent[];
   coachProfiles?: CoachProfile[];
   coachBoards?: CoachBoard[];
+  coachLogbooks?: CoachLogbook[];
   parentInviteCodes?: ParentInviteCode[];
   parentLinkRequests?: ParentLinkRequest[];
   parentAuditLogs?: ParentAuditLog[];

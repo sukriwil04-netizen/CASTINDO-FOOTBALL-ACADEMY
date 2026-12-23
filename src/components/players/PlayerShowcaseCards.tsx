@@ -267,16 +267,16 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
   return (
     <article className="rounded-3xl overflow-hidden bg-white border border-[#DCE4EE] shadow-xl">
       {/* Top Deep-Gradient Header Block */}
-      <div className="relative bg-gradient-to-br from-[#0B2239] via-[#155675] to-[#1D4E89] text-white px-5 pt-6 pb-0 sm:px-7 sm:pt-7 overflow-hidden">
+      <div className="relative bg-gradient-to-br from-[#0B2239] via-[#155675] to-[#1D4E89] text-white px-5 pt-5 pb-0 sm:px-6 sm:pt-5 overflow-hidden">
         {/* Subtle geometric sheen */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/6 blur-2xl"
         />
 
-        <div className="relative flex flex-col sm:flex-row sm:items-end gap-5 sm:gap-6">
+        <div className="relative flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-5">
           {/* Tall Portrait Flush to Bottom Header Edge */}
-          <div className="w-32 h-40 sm:w-40 sm:h-52 rounded-t-2xl overflow-hidden shrink-0 self-center sm:self-end shadow-lg">
+          <div className="w-28 h-36 sm:w-34 sm:h-44 rounded-t-2xl overflow-hidden shrink-0 self-center sm:self-end shadow-lg">
             <PlayerPortrait
               player={player}
               size="spotlight"
@@ -285,7 +285,7 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
           </div>
 
           {/* Right Athlete Headline & Metadata Grid */}
-          <div className="flex-1 min-w-0 pb-6">
+          <div className="flex-1 min-w-0 pb-4 sm:pb-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#C7DCF2]">
                 {categoryLabel}
@@ -297,22 +297,22 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
               )}
             </div>
 
-            <div className="mt-1.5">
+            <div className="mt-1">
               {given && (
-                <p className="font-display text-lg sm:text-xl font-medium text-white/90 leading-tight">
+                <p className="font-display text-base sm:text-lg font-medium text-white/90 leading-tight">
                   {given}
                 </p>
               )}
-              <h2 className="font-display text-2xl sm:text-[26px] font-extrabold text-white leading-tight [text-wrap:balance]">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight [text-wrap:balance]">
                 {family}
               </h2>
             </div>
 
-            <p className="text-[11px] font-mono text-white/75 mt-1.5 truncate">
+            <p className="text-[11px] font-mono text-white/75 mt-1 truncate">
               {player.id} · "{player.nickname}" · {team?.name || 'Tim B'}
             </p>
 
-            <div className="border-t border-white/20 my-4" />
+            <div className="border-t border-white/20 my-3" />
 
             <div className="grid grid-cols-3 gap-3">
               <div>
@@ -348,7 +348,7 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
       </div>
 
       {/* Bottom Clean White Performance Attributes Panel */}
-      <div className="p-5 sm:p-7 bg-white space-y-5">
+      <div className="p-4 sm:p-5 bg-white space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475D78]">
           <span className="font-bold text-[#0F2744]">Ringkasan Atribut &amp; Evaluasi</span>
           <span className="cfa-tabular">
@@ -357,7 +357,7 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
           </span>
         </div>
 
-        <div className="space-y-3.5">
+        <div className="space-y-2.5">
           {profile.metrics.map((metric) => {
             const widthPct = metric.score !== null ? Math.max(4, Math.min(100, metric.score)) : 0;
             return (

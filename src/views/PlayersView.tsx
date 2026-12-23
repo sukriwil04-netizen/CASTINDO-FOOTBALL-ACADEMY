@@ -1040,7 +1040,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
             {/* Right Elevated Player Spotlight Card */}
             {activeSpotlightPlayer && activeSpotlightProfile && (
-              <div className="order-1 lg:order-2 lg:col-span-6 lg:sticky lg:top-24">
+              <div className="order-1 lg:order-2 lg:col-span-6 lg:sticky lg:top-[108px] lg:max-h-[calc(100dvh-124px)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1 rounded-3xl">
                 <PlayerSpotlightCard
                   player={activeSpotlightPlayer}
                   team={teams.find((t) => t.id === activeSpotlightPlayer.teamId)}

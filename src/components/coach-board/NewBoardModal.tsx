@@ -6,7 +6,10 @@ import type {
   PitchAppearanceConfig,
   PitchType,
   Team,
+  TrainingSession,
 } from '../../types/database.ts';
+import { formatSessionOptionLabel, resolveTeamLabel } from '../../utils/coachBoardSessionLink.ts';
+import { formatIndonesianDate } from '../../utils/formatters.ts';
 import {
   BOARD_STAGE_HEIGHT,
   BOARD_STAGE_WIDTH,
@@ -24,6 +27,7 @@ export interface NewBoardCreationParams {
   sport: CoachBoardSport;
   category: CoachBoardCategory;
   teamId: string;
+  sessionId?: string;
   pitchType: PitchType;
   fieldAppearance: PitchAppearanceConfig;
 }
@@ -32,8 +36,10 @@ interface NewBoardModalProps {
   isOpen: boolean;
   defaultCategory: CoachBoardCategory;
   defaultTeamId: string;
+  defaultSessionId?: string;
   coachScopedTeamId: string | null;
   visibleTeams: Team[];
+  sessions: TrainingSession[];
   categories: CoachBoardCategory[];
   onClose: () => void;
   onCreate: (params: NewBoardCreationParams) => void;
@@ -44,8 +50,10 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
   isOpen,
   defaultCategory,
   defaultTeamId,
+  defaultSessionId,
   coachScopedTeamId,
   visibleTeams,
+  sessions,
   categories,
   onClose,
   onCreate,
@@ -55,6 +63,7 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
   const [sport, setSport] = useState<CoachBoardSport>('Football');
   const [category, setCategory] = useState<CoachBoardCategory>(defaultCategory);
   const [teamId, setTeamId] = useState<string>(coachScopedTeamId || defaultTeamId || 'all');
+  const [sessionId, setSessionId] = useState<string>(defaultSessionId || '');
   const [pitchType, setPitchType] = useState<PitchType>('full');
   const [linesVisible, setLinesVisible] = useState<boolean>(true);
   const [fieldPattern, setFieldPattern] = useState<'mown' | 'flat'>('mown');
@@ -65,6 +74,28 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
   const [isUploadingBg, setIsUploadingBg] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setSessionId(defaultSessionId || '');
+      if (defaultSessionId) {
+        const linked = sessions.find((s) => s.id === defaultSessionId);
+        if (linked && !coachScopedTeamId && linked.teamId) {
+          setTeamId(linked.teamId);
+        }
+      }
+    }
+  }, [isOpen, defaultSessionId, sessions, coachScopedTeamId]);
+
+  const sortedSessions = React.useMemo(
+    () => [...sessions].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [sessions]
+  );
+
+  const selectedSession = React.useMemo(
+    () => (sessionId ? sessions.find((s) => s.id === sessionId) || null : null),
+    [sessions, sessionId]
+  );
 
   if (!isOpen) return null;
 
@@ -86,12 +117,15 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const resolvedTitle = title.trim() || buildDefaultBoardTitle(sport);
+    const resolvedTitle =
+      title.trim() ||
+      (selectedSession ? `${selectedSession.focus} (${selectedSession.date})` : buildDefaultBoardTitle(sport));
     onCreate({
       title: resolvedTitle,
       sport,
       category,
-      teamId: coachScopedTeamId || teamId || 'all',
+      teamId: coachScopedTeamId || teamId || selectedSession?.teamId || 'all',
+      sessionId: sessionId.trim() || undefined,
       pitchType,
       fieldAppearance: {
         linesVisible,
@@ -102,6 +136,7 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
       },
     });
     setTitle('');
+    setSessionId('');
   };
 
   return (
@@ -352,6 +387,62 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
                 )}
               </button>
             </div>
+          </div>
+
+          {/* Optional Training Session Link */}
+          <div className="space-y-2 pt-2 border-t border-[#1C3D63]">
+            <label className="block text-[11px] font-bold text-[#C7DCF2]">
+              Hubungkan ke Sesi Latihan (Opsional)
+            </label>
+            <select
+              value={sessionId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSessionId(nextId);
+                const found = sessions.find((s) => s.id === nextId);
+                if (found) {
+                  if (!coachScopedTeamId && found.teamId) {
+                    setTeamId(found.teamId);
+                  }
+                  if (!title.trim()) {
+                    setTitle(`${found.focus} — ${found.date}`);
+                  }
+                }
+              }}
+              className="w-full px-2.5 py-2 text-xs rounded-lg bg-[#071426] border border-[#1C3D63] text-white focus:outline-hidden focus:border-[#38BDF8] cursor-pointer"
+            >
+              <option value="">Mandiri (belum terhubung ke jadwal sesi)</option>
+              {sortedSessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {formatSessionOptionLabel(s, visibleTeams)}
+                </option>
+              ))}
+            </select>
+
+            {selectedSession && (
+              <div className="p-2.5 rounded-xl bg-[#071426]/90 border border-[#2B5280] text-[11px] text-[#C7DCF2] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div>
+                  <span className="text-[#7C98B6]">Tanggal:</span>{' '}
+                  <strong className="text-white">{formatIndonesianDate(selectedSession.date)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#7C98B6]">Waktu:</span>{' '}
+                  <strong className="text-white">{selectedSession.time || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[#7C98B6]">Tim:</span>{' '}
+                  <strong className="text-white">{resolveTeamLabel(selectedSession.teamId, visibleTeams)}</strong>
+                </div>
+                <div>
+                  <span className="text-[#7C98B6]">Pelatih:</span>{' '}
+                  <strong className="text-white">{selectedSession.coachName || '—'}</strong>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-[#7C98B6]">Lokasi:</span>{' '}
+                  <strong className="text-white">{selectedSession.location || 'Lapangan Utama Castindo'}</strong>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Compact Academy Category & Team Metadata */}

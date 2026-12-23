@@ -631,6 +631,7 @@
         "sport": { "type": "string", "enum": ["Football", "Futsal", "Mini Soccer"] },
         "category": { "type": "string", "enum": ["Taktik Pertandingan", "Drill Latihan", "Set Piece", "Transisi", "Formasi Tim"] },
         "teamId": { "type": "string", "maxLength": 64 },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
         "pitchType": { "type": "string", "enum": ["full", "half_vertical", "half_left", "half_right", "perspective_half", "perspective_full", "penalty_box", "blank_turf"] },
         "fieldAppearance": { "type": "object" },
         "coachId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -641,6 +642,43 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "title", "category", "teamId", "pitchType", "coachId", "coachName", "frames", "createdAt", "updatedAt"]
+    },
+    "CoachLogbook": {
+      "title": "CoachLogbook",
+      "description": "Digital coach logbook tracking session plan reference, manual field realization, evaluation, recommendations, and admin review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "coachBoardIds": { "type": "array" },
+        "teamId": { "type": "string", "maxLength": 64 },
+        "coachId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "activityType": { "type": "string", "enum": ["Sesi Latihan", "Pertandingan", "Recovery", "Tactical Review", "Evaluasi Individu"] },
+        "trainingTopic": { "type": "string", "maxLength": 160 },
+        "trainingObjective": { "type": "string", "maxLength": 1000 },
+        "plannedDurationMinutes": { "type": "number" },
+        "actualDurationMinutes": { "type": "number" },
+        "plannedSummary": { "type": "string", "maxLength": 2000 },
+        "realizationSummary": { "type": "string", "maxLength": 2000 },
+        "realizationConfirmed": { "type": "boolean" },
+        "attendancePresentCount": { "type": "number" },
+        "attendanceTotalCount": { "type": "number" },
+        "evaluationNotes": { "type": "string", "maxLength": 2000 },
+        "playerHighlights": { "type": "string", "maxLength": 1500 },
+        "challengesAndObstacles": { "type": "string", "maxLength": 1500 },
+        "recommendations": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["Belum diisi", "Draft", "Menunggu evaluasi", "Lengkap", "Perlu revisi"] },
+        "adminFeedback": { "type": "string", "maxLength": 1500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "coachBoardIds", "teamId", "coachId", "coachName", "date", "activityType", "trainingTopic", "realizationConfirmed", "plannedDurationMinutes", "actualDurationMinutes", "attendancePresentCount", "attendanceTotalCount", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -747,6 +785,10 @@
     "/coachBoards/{boardId}": {
       "schema": { "$ref": "#/entities/CoachBoard" },
       "description": "Saved tactical coach boards, formations, equipment setups, and animated playbooks."
+    },
+    "/coachLogbooks/{logbookId}": {
+      "schema": { "$ref": "#/entities/CoachLogbook" },
+      "description": "Per-coach digital training logbooks linked optionally to trainingSessions and coachBoards."
     }
   }
 }

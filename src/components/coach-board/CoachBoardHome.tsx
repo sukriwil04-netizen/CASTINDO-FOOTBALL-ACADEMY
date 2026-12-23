@@ -4,21 +4,34 @@ import {
   ClipboardCheck,
   ClipboardPlus,
   Download,
+  ExternalLink,
   FileText,
+  Link2,
   Search,
   Trash2,
+  Unlink2,
   X,
 } from 'lucide-react';
-import type { CoachBoard } from '../../types/database.ts';
+import type { CoachBoard, Team, TrainingSession } from '../../types/database.ts';
 import { formatTrainingDateParen } from '../../utils/coachBoardUtils.ts';
+import {
+  boardMatchesSearchQuery,
+  resolveBoardSessionRef,
+} from '../../utils/coachBoardSessionLink.ts';
+import { formatIndonesianDate } from '../../utils/formatters.ts';
 
 interface CoachBoardHomeProps {
   boards: CoachBoard[];
+  sessions: TrainingSession[];
+  teams: Team[];
+  sessionFilterId?: string | null;
   currentUserId?: string;
   isAdmin: boolean;
   isHeadCoach: boolean;
   onOpenNewModal: () => void;
   onOpenBoard: (board: CoachBoard) => void;
+  onOpenSessionDetail: (board: CoachBoard) => void;
+  onClearSessionFilter?: () => void;
   onImportBoardFile: (file: File) => void;
   onDeleteBoards: (boardIds: string[]) => Promise<void>;
   onSaveBoardNotes: (board: CoachBoard, nextNotes: string) => Promise<void>;
@@ -26,16 +39,22 @@ interface CoachBoardHomeProps {
 
 export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
   boards,
+  sessions,
+  teams,
+  sessionFilterId,
   currentUserId,
   isAdmin,
   isHeadCoach,
   onOpenNewModal,
   onOpenBoard,
+  onOpenSessionDetail,
+  onClearSessionFilter,
   onImportBoardFile,
   onDeleteBoards,
   onSaveBoardNotes,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [linkFilter, setLinkFilter] = useState<'all' | 'linked' | 'standalone'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [focusedBoardId, setFocusedBoardId] = useState<string | null>(null);
   const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
@@ -47,22 +66,35 @@ export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
+  const filteredSessionObj = useMemo(
+    () => (sessionFilterId ? sessions.find((s) => s.id === sessionFilterId) || null : null),
+    [sessions, sessionFilterId]
+  );
+
+  const linkCounts = useMemo(() => {
+    let linked = 0;
+    let standalone = 0;
+    for (const b of boards) {
+      if ((b.sessionId || '').trim()) linked += 1;
+      else standalone += 1;
+    }
+    return { all: boards.length, linked, standalone };
+  }, [boards]);
+
   const sortedAndFilteredBoards = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const sorted = [...boards].sort((a, b) => {
       const da = new Date(a.updatedAt || a.createdAt || 0).getTime();
       const db = new Date(b.updatedAt || b.createdAt || 0).getTime();
       return db - da;
     });
-    if (!q) return sorted;
-    return sorted.filter(
-      (b) =>
-        b.title.toLowerCase().includes(q) ||
-        (b.category && b.category.toLowerCase().includes(q)) ||
-        (b.notes && b.notes.toLowerCase().includes(q)) ||
-        (b.coachName && b.coachName.toLowerCase().includes(q))
-    );
-  }, [boards, searchQuery]);
+    return sorted.filter((b) => {
+      if (sessionFilterId && (b.sessionId || '').trim() !== sessionFilterId) return false;
+      const hasSession = Boolean((b.sessionId || '').trim());
+      if (linkFilter === 'linked' && !hasSession) return false;
+      if (linkFilter === 'standalone' && hasSession) return false;
+      return boardMatchesSearchQuery(b, searchQuery, sessions, teams);
+    });
+  }, [boards, searchQuery, linkFilter, sessionFilterId, sessions, teams]);
 
   const canDeleteBoard = (board: CoachBoard) =>
     isAdmin || isHeadCoach || (currentUserId ? board.coachId === currentUserId : false);
@@ -182,27 +214,66 @@ export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="px-4 sm:px-5 py-2.5 bg-[#0A1B30] border-y border-[#1C3D63] flex items-center gap-3 shrink-0">
-        <Search className="w-4 h-4 text-[#A6BED8] shrink-0" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search for trainings"
-          aria-label="Search for trainings"
-          className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-[#8BA7C7] focus:outline-hidden"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            aria-label="Bersihkan pencarian"
-            className="p-1 rounded hover:bg-white/10 text-[#A6BED8] hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+      {/* Search Bar & Session Link Filter */}
+      <div className="px-4 sm:px-5 py-2.5 bg-[#0A1B30] border-y border-[#1C3D63] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-3 flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#A6BED8] shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search trainings, sessionId, fokus, atau pelatih..."
+            aria-label="Search for trainings"
+            className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-[#8BA7C7] focus:outline-hidden"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Bersihkan pencarian"
+              className="p-1 rounded hover:bg-white/10 text-[#A6BED8] hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {sessionFilterId && (
+            <button
+              type="button"
+              onClick={onClearSessionFilter}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1D4E89] border border-[#38BDF8] text-white text-[11px] font-bold cursor-pointer"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>
+                Sesi: {filteredSessionObj ? filteredSessionObj.focus : sessionFilterId}
+              </span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
+
+          {(
+            [
+              { id: 'all', label: `Semua (${linkCounts.all})` },
+              { id: 'linked', label: `Terhubung (${linkCounts.linked})` },
+              { id: 'standalone', label: `Mandiri (${linkCounts.standalone})` },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setLinkFilter(f.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                linkFilter === f.id
+                  ? 'bg-[#1D4E89] border-[#38BDF8] text-white'
+                  : 'bg-[#0F2744] border-[#1C3D63] text-[#A6BED8] hover:text-white'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Scrollable Trainings List (Internal container scroll only, zero page scroll) */}
@@ -234,16 +305,17 @@ export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
           sortedAndFilteredBoards.map((board) => {
             const isChecked = selectedIds.includes(board.id);
             const isFocused = focusedBoardId === board.id;
+            const sessionRef = resolveBoardSessionRef(board, sessions, teams);
             return (
               <div
                 key={board.id}
                 onClick={() => setFocusedBoardId(board.id)}
                 onDoubleClick={() => onOpenBoard(board)}
-                className={`px-3.5 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                className={`px-3.5 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors cursor-pointer ${
                   isFocused || isChecked ? 'bg-white/[0.06]' : 'hover:bg-white/[0.035]'
                 }`}
               >
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <button
                     type="button"
                     role="checkbox"
@@ -253,7 +325,7 @@ export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
                       e.stopPropagation();
                       toggleSelect(board.id);
                     }}
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                       isChecked
                         ? 'bg-[#1D4E89] border-[#38BDF8] text-white'
                         : 'bg-[#163459] border-[#2B5280] hover:border-[#38BDF8]'
@@ -262,16 +334,74 @@ export const CoachBoardHome: React.FC<CoachBoardHomeProps> = ({
                     {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                   </button>
 
-                  <span className="text-xs sm:text-sm text-[#C7DCF2] font-mono shrink-0 cfa-tabular">
-                    {formatTrainingDateParen(board.updatedAt || board.createdAt)}
-                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-[#C7DCF2] font-mono shrink-0 cfa-tabular">
+                        {formatTrainingDateParen(board.updatedAt || board.createdAt)}
+                      </span>
+                      <span className="text-xs sm:text-sm font-bold text-white truncate">
+                        {board.title}
+                      </span>
+                      {sessionRef.status === 'linked' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold shrink-0">
+                          <Link2 className="w-2.5 h-2.5" />
+                          <span>Terhubung Sesi</span>
+                        </span>
+                      )}
+                      {sessionRef.status === 'missing_session' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold shrink-0">
+                          <Unlink2 className="w-2.5 h-2.5" />
+                          <span>Sesi Perlu Diperiksa</span>
+                        </span>
+                      )}
+                      {sessionRef.status === 'standalone' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#C7DCF2] text-[10px] font-semibold shrink-0">
+                          <span>Mandiri</span>
+                        </span>
+                      )}
+                    </div>
 
-                  <span className="text-xs sm:text-sm font-medium text-white truncate">
-                    {board.title}
-                  </span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#A6BED8]">
+                      {sessionRef.session ? (
+                        <>
+                          <span>
+                            Sesi: <strong className="text-[#E2E8F0]">{sessionRef.session.focus}</strong>
+                          </span>
+                          <span>
+                            Tgl: <strong className="text-[#E2E8F0]">{formatIndonesianDate(sessionRef.session.date)}</strong>
+                          </span>
+                          <span>
+                            Tim: <strong className="text-[#E2E8F0]">{sessionRef.teamLabel}</strong>
+                          </span>
+                          <span>
+                            Pelatih: <strong className="text-[#E2E8F0]">{sessionRef.session.coachName}</strong>
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Tim: <strong className="text-[#E2E8F0]">{sessionRef.teamLabel}</strong></span>
+                          <span>Pelatih: <strong className="text-[#E2E8F0]">{board.coachName}</strong></span>
+                          <span>Kategori: <strong className="text-[#E2E8F0]">{board.category}</strong></span>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4 shrink-0 pl-8 sm:pl-0">
+                  {sessionRef.status !== 'standalone' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenSessionDetail(board);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Detail Sesi</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {

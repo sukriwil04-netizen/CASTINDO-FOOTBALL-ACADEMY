@@ -12,6 +12,8 @@ import {
   XCircle,
   AlertCircle,
   Filter,
+  Presentation,
+  ClipboardCheck,
 } from 'lucide-react';
 import { SessionStatus, TrainingFocus, TrainingSession } from '../types/database.ts';
 import { useData } from '../context/DataContext.tsx';
@@ -21,19 +23,27 @@ import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 import { SessionFormModal } from '../components/sessions/SessionFormModal.tsx';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { NavTab } from '../components/navigation/Sidebar.tsx';
+import { countBoardsBySessionId } from '../utils/coachBoardSessionLink.ts';
+import { countLogbooksBySessionId } from '../utils/coachLogbook.ts';
 
 interface SessionsViewProps {
   onNavigateToAttendance?: (sessionId: string) => void;
   onNavigateToTrainingLoad?: (sessionId: string) => void;
+  onNavigateToCoachBoard?: (sessionId: string) => void;
+  onNavigateToLogbook?: (sessionId: string) => void;
 }
 
 export const SessionsView: React.FC<SessionsViewProps> = ({
   onNavigateToAttendance,
   onNavigateToTrainingLoad,
+  onNavigateToCoachBoard,
+  onNavigateToLogbook,
 }) => {
   const {
     sessions,
     teams,
+    coachBoards,
+    coachLogbooks,
     attendanceRecords,
     trainingLoads,
     selectedTeamId,
@@ -81,6 +91,16 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
       })
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }, [sessions, effectiveTeamFilter, statusFilter, focusFilter]);
+
+  const boardCountsBySession = useMemo(
+    () => countBoardsBySessionId(coachBoards),
+    [coachBoards]
+  );
+
+  const logbookCountsBySession = useMemo(
+    () => countLogbooksBySessionId(coachLogbooks),
+    [coachLogbooks]
+  );
 
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   const [isDeletingSession, setIsDeletingSession] = useState(false);
@@ -322,6 +342,38 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                       >
                         <Activity className="w-3.5 h-3.5 text-amber-700" />
                         <span>RPE Load</span>
+                      </button>
+                    )}
+
+                    {onNavigateToCoachBoard && (
+                      <button
+                        onClick={() => onNavigateToCoachBoard(session.id)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-[#0F2744] hover:bg-[#1D4E89] text-white rounded-lg text-xs font-bold border border-[#0F2744] transition-colors cursor-pointer"
+                        title="Buka modul Coach Board untuk sesi latihan ini"
+                      >
+                        <Presentation className="w-3.5 h-3.5 text-[#7DD3FC]" />
+                        <span>
+                          Coach Board
+                          {(boardCountsBySession.get(session.id) || 0) > 0
+                            ? ` (${boardCountsBySession.get(session.id)})`
+                            : ''}
+                        </span>
+                      </button>
+                    )}
+
+                    {onNavigateToLogbook && (
+                      <button
+                        onClick={() => onNavigateToLogbook(session.id)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 rounded-lg text-xs font-bold border border-emerald-200 transition-colors cursor-pointer"
+                        title="Buka atau tulis Coach Logbook untuk sesi latihan ini"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>
+                          Logbook
+                          {(logbookCountsBySession.get(session.id) || 0) > 0
+                            ? ` (${logbookCountsBySession.get(session.id)})`
+                            : ''}
+                        </span>
                       </button>
                     )}
 

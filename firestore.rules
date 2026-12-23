@@ -970,7 +970,7 @@ service cloud.firestore {
           'coachId', 'coachName', 'frames', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'title', 'sport', 'category', 'teamId', 'pitchType', 'fieldAppearance',
+          'id', 'title', 'sport', 'category', 'teamId', 'sessionId', 'pitchType', 'fieldAppearance',
           'coachId', 'coachName', 'notes', 'frames', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -978,6 +978,7 @@ service cloud.firestore {
         (!('sport' in data) || data.sport in ['Football', 'Futsal', 'Mini Soccer']) &&
         data.category in ['Taktik Pertandingan', 'Drill Latihan', 'Set Piece', 'Transisi', 'Formasi Tim'] &&
         isNonEmptyString(data.teamId, 64) &&
+        (!('sessionId' in data) || data.sessionId == '' || isValidId(data.sessionId)) &&
         data.pitchType in [
           'full', 'half_vertical', 'half_left', 'half_right',
           'perspective_half', 'perspective_full', 'penalty_box', 'blank_turf'
@@ -990,6 +991,66 @@ service cloud.firestore {
         data.frames.size() >= 1 &&
         data.frames.size() <= 25 &&
         data.frames[0] is map &&
+        (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
+        (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
+    }
+
+    function isValidCoachLogbook(data) {
+      return data.keys().hasAll([
+          'id', 'coachBoardIds', 'teamId', 'coachId', 'coachName',
+          'date', 'activityType', 'trainingTopic',
+          'plannedDurationMinutes', 'actualDurationMinutes',
+          'realizationConfirmed', 'attendancePresentCount', 'attendanceTotalCount',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'coachBoardIds', 'teamId', 'coachId', 'coachName',
+          'date', 'activityType', 'trainingTopic', 'trainingObjective',
+          'plannedDurationMinutes', 'actualDurationMinutes',
+          'plannedSummary', 'realizationSummary', 'realizationConfirmed',
+          'attendancePresentCount', 'attendanceTotalCount',
+          'evaluationNotes', 'playerHighlights', 'challengesAndObstacles', 'recommendations',
+          'status', 'adminFeedback', 'reviewedByUid', 'reviewedByName', 'reviewedAt',
+          'submittedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        (!('sessionId' in data) || data.sessionId == '' || isValidId(data.sessionId)) &&
+        data.coachBoardIds is list &&
+        data.coachBoardIds.size() <= 20 &&
+        (data.coachBoardIds.size() == 0 || isValidId(data.coachBoardIds[0])) &&
+        isNonEmptyString(data.teamId, 64) &&
+        isValidId(data.coachId) &&
+        isNonEmptyString(data.coachName, 120) &&
+        data.date is string &&
+        data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.activityType in ['Sesi Latihan', 'Pertandingan', 'Recovery', 'Tactical Review', 'Evaluasi Individu'] &&
+        isNonEmptyString(data.trainingTopic, 160) &&
+        isOptionalString(data, 'trainingObjective', 1000) &&
+        data.plannedDurationMinutes is number &&
+        data.plannedDurationMinutes >= 0 &&
+        data.plannedDurationMinutes <= 600 &&
+        data.actualDurationMinutes is number &&
+        data.actualDurationMinutes >= 0 &&
+        data.actualDurationMinutes <= 600 &&
+        isOptionalString(data, 'plannedSummary', 2000) &&
+        isOptionalString(data, 'realizationSummary', 2000) &&
+        data.realizationConfirmed is bool &&
+        data.attendancePresentCount is number &&
+        data.attendancePresentCount >= 0 &&
+        data.attendancePresentCount <= 500 &&
+        data.attendanceTotalCount is number &&
+        data.attendanceTotalCount >= 0 &&
+        data.attendanceTotalCount <= 500 &&
+        isOptionalString(data, 'evaluationNotes', 2000) &&
+        isOptionalString(data, 'playerHighlights', 1500) &&
+        isOptionalString(data, 'challengesAndObstacles', 1500) &&
+        isOptionalString(data, 'recommendations', 1500) &&
+        data.status in ['Belum diisi', 'Draft', 'Menunggu evaluasi', 'Lengkap', 'Perlu revisi'] &&
+        isOptionalString(data, 'adminFeedback', 1500) &&
+        isOptionalString(data, 'reviewedByUid', 128) &&
+        isOptionalString(data, 'reviewedByName', 120) &&
+        (!('reviewedAt' in data) || data.reviewedAt == '' || data.reviewedAt is timestamp || isNonEmptyString(data.reviewedAt, 64)) &&
+        (!('submittedAt' in data) || data.submittedAt == '' || data.submittedAt is timestamp || isNonEmptyString(data.submittedAt, 64)) &&
         (data.createdAt is timestamp || isNonEmptyString(data.createdAt, 64)) &&
         (data.updatedAt is timestamp || isNonEmptyString(data.updatedAt, 64));
     }
@@ -1526,6 +1587,56 @@ service cloud.firestore {
               (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))
             )
           )
+        )
+      );
+    }
+
+    match /coachLogbooks/{logbookId} {
+      // Strictly blocked for Wali Murid / Parent: only Admin or owning Coach staff.
+      allow get: if isAdmin() || (
+        isStaffMember() &&
+        existing().coachId == request.auth.uid
+      );
+      allow list: if isAdmin() || (
+        isStaffMember() &&
+        resource.data.coachId == request.auth.uid
+      );
+      allow create: if isValidId(logbookId) && isValidCoachLogbook(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          incoming().coachId == request.auth.uid &&
+          (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId)) &&
+          incoming().status in ['Belum diisi', 'Draft', 'Menunggu evaluasi'] &&
+          (incoming().status != 'Menunggu evaluasi' || (incoming().realizationConfirmed == true && incoming().realizationSummary is string && incoming().realizationSummary.size() > 0)) &&
+          (!('adminFeedback' in incoming()) || incoming().adminFeedback == '') &&
+          (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == '') &&
+          (!('reviewedByName' in incoming()) || incoming().reviewedByName == '') &&
+          (!('reviewedAt' in incoming()) || incoming().reviewedAt == '')
+        )
+      );
+      allow update: if isValidId(logbookId) && isValidCoachLogbook(incoming()) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          existing().coachId == request.auth.uid &&
+          incoming().coachId == existing().coachId &&
+          incoming().createdAt == existing().createdAt &&
+          (incoming().teamId == 'all' || staffHasTeamAccess(incoming().teamId)) &&
+          incoming().status in ['Belum diisi', 'Draft', 'Menunggu evaluasi'] &&
+          (incoming().status != 'Menunggu evaluasi' || (incoming().realizationConfirmed == true && incoming().realizationSummary is string && incoming().realizationSummary.size() > 0)) &&
+          incoming().get('adminFeedback', '') == existing().get('adminFeedback', '') &&
+          incoming().get('reviewedByUid', '') == existing().get('reviewedByUid', '') &&
+          incoming().get('reviewedByName', '') == existing().get('reviewedByName', '') &&
+          incoming().get('reviewedAt', '') == existing().get('reviewedAt', '')
+        )
+      );
+      allow delete: if isValidId(logbookId) && (
+        isAdmin() ||
+        (
+          isStaffMember() &&
+          existing().coachId == request.auth.uid &&
+          existing().status in ['Belum diisi', 'Draft']
         )
       );
     }

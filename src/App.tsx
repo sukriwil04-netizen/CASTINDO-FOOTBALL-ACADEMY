@@ -34,6 +34,7 @@ import { EducationView } from './views/EducationView.tsx';
 import { CoachDatabaseView } from './views/CoachDatabaseView.tsx';
 import { HowAcademyWorksView } from './views/HowAcademyWorksView.tsx';
 import { CoachBoardView } from './views/CoachBoardView.tsx';
+import { CoachLogbookView } from './views/CoachLogbookView.tsx';
 
 function MainLayout({
   publicView,
@@ -78,6 +79,8 @@ function MainLayout({
   // Cross-navigation states
   const [attendanceSessionId, setAttendanceSessionId] = useState<string | null>(null);
   const [trainingLoadSessionId, setTrainingLoadSessionId] = useState<string | null>(null);
+  const [coachBoardSessionId, setCoachBoardSessionId] = useState<string | null>(null);
+  const [coachLogbookSessionId, setCoachLogbookSessionId] = useState<string | null>(null);
   const [selectedPlayerIdForDetail, setSelectedPlayerIdForDetail] = useState<string | null>(null);
 
   // Quick action modals
@@ -295,6 +298,16 @@ function MainLayout({
     setCurrentTab('training-load');
   };
 
+  const handleNavigateToCoachBoard = (sessionId: string) => {
+    setCoachBoardSessionId(sessionId || null);
+    setCurrentTab('coach-board');
+  };
+
+  const handleNavigateToLogbook = (sessionId: string) => {
+    setCoachLogbookSessionId(sessionId || null);
+    setCurrentTab('coach-logbook');
+  };
+
   const handleOpenPlayerDetail = (playerId: string) => {
     setSelectedPlayerIdForDetail(playerId);
     setCurrentTab('players');
@@ -405,6 +418,8 @@ function MainLayout({
               <SessionsView
                 onNavigateToAttendance={handleNavigateToAttendance}
                 onNavigateToTrainingLoad={handleNavigateToTrainingLoad}
+                onNavigateToCoachBoard={handleNavigateToCoachBoard}
+                onNavigateToLogbook={handleNavigateToLogbook}
               />
             )}
 
@@ -422,7 +437,22 @@ function MainLayout({
               <HowAcademyWorksView onNavigate={(tab) => setCurrentTab(tab)} />
             )}
 
-            {currentTab === 'coach-board' && !isParent && <CoachBoardView />}
+            {currentTab === 'coach-board' && !isParent && (
+              <CoachBoardView
+                initialSessionId={coachBoardSessionId}
+                onClearInitialSessionId={() => setCoachBoardSessionId(null)}
+                onNavigateToSessions={() => setCurrentTab('sessions')}
+              />
+            )}
+
+            {currentTab === 'coach-logbook' && !isParent && (
+              <CoachLogbookView
+                initialSessionId={coachLogbookSessionId}
+                onClearInitialSessionId={() => setCoachLogbookSessionId(null)}
+                onNavigateToCoachBoard={handleNavigateToCoachBoard}
+                onNavigateToSessions={() => setCurrentTab('sessions')}
+              />
+            )}
 
             {currentTab === 'evaluations' && !isParent && <EvaluationsView />}
 

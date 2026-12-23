@@ -29,6 +29,7 @@ import {
   UserPlus,
   Compass,
   Settings,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
@@ -107,6 +108,10 @@ const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
     title: 'Coach Board (Papan Taktik)',
     subtitle: 'Kanvas taktik interaktif, gambar formasi, peralatan latihan, dan animasi keyframe',
   },
+  'coach-logbook': {
+    title: 'Coach Logbook Digital',
+    subtitle: 'Catatan realisasi lapangan manual, referensi Coach Board, evaluasi sesi, dan review admin',
+  },
   reports: {
     title: 'Laporan Perkembangan',
     subtitle: 'Rapor evaluasi komprehensif siap cetak dan ekspor CSV',
@@ -159,6 +164,7 @@ export const Header: React.FC<HeaderProps> = ({
     activePlayers,
     sessions,
     coachBoards,
+    coachLogbooks,
     academyEvents,
     coachProfiles,
     promotionReviews,
@@ -237,6 +243,13 @@ export const Header: React.FC<HeaderProps> = ({
             badge: coachBoards.length > 0 ? coachBoards.length : undefined,
           },
           {
+            id: 'coach-logbook',
+            label: 'Coach Logbook',
+            icon: ClipboardCheck,
+            badge: coachLogbooks.length > 0 ? coachLogbooks.length : undefined,
+            alert: coachLogbooks.some((lb) => lb.status === 'Perlu revisi' || (isAdmin && lb.status === 'Menunggu evaluasi')),
+          },
+          {
             id: 'events',
             label: 'Event Management',
             icon: Trophy,
@@ -305,6 +318,7 @@ export const Header: React.FC<HeaderProps> = ({
     isAdmin,
     sessions.length,
     coachBoards.length,
+    coachLogbooks,
     academyEvents.length,
     coachProfiles.length,
     activePlayers.length,

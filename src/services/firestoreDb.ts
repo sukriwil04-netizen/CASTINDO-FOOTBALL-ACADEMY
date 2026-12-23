@@ -35,6 +35,9 @@ import {
   CoachAttendanceRecord,
   CoachBoard,
   CoachEducationProgress,
+  CoachLogbook,
+  CoachLogbookActivityType,
+  CoachLogbookStatus,
   CoachProfile,
   LtadGoal,
   MatchRecord,
@@ -1294,6 +1297,15 @@ export function subscribeToFirestoreDatabase(
         : collection(db, 'coachBoards'),
       (items) => {
         currentState.coachBoards = items;
+      }
+    );
+    attachCollection<CoachLogbook>(
+      'coachLogbooks',
+      isAdminUser
+        ? collection(db, 'coachLogbooks')
+        : query(collection(db, 'coachLogbooks'), where('coachId', '==', uid)),
+      (items) => {
+        currentState.coachLogbooks = items;
       }
     );
   }
@@ -3224,6 +3236,12 @@ export const firestoreDb = {
           ? data.category
           : 'Taktik Pertandingan',
         teamId: data.teamId || 'all',
+        sessionId:
+          data.sessionId !== undefined
+            ? data.sessionId.trim()
+              ? sanitizeId(data.sessionId.trim())
+              : ''
+            : existingSnapData?.sessionId || '',
         pitchType: validPitchTypes.has(String(data.pitchType))
           ? data.pitchType
           : 'full',
@@ -3250,6 +3268,7 @@ export const firestoreDb = {
         'sport',
         'category',
         'teamId',
+        'sessionId',
         'pitchType',
         'fieldAppearance',
         'coachId',
@@ -3263,6 +3282,7 @@ export const firestoreDb = {
         id: 128,
         title: 160,
         teamId: 64,
+        sessionId: 128,
         coachId: 128,
         coachName: 120,
         notes: 1000,
@@ -3288,6 +3308,280 @@ export const firestoreDb = {
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `coachBoards/${id}`);
+    }
+  },
+
+  // --- Coach Logbooks (Strictly Admin + Owning Coach; Parents Denied) ---
+  async saveCoachLogbook(
+    data: Partial<CoachLogbook>,
+    id?: string,
+    options?: { isAdmin?: boolean }
+  ): Promise<CoachLogbook> {
+    const logbookId = id ? sanitizeId(id) : sanitizeId(data.id || makeSafeId('logbook'));
+    const ref = doc(db, 'coachLogbooks', logbookId);
+
+    let existingSnapData: any = null;
+    try {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        existingSnapData = existingSnap.data();
+      }
+    } catch {
+      existingSnapData = null;
+    }
+
+    const validActivityTypes = new Set<CoachLogbookActivityType>([
+      'Sesi Latihan',
+      'Pertandingan',
+      'Recovery',
+      'Tactical Review',
+      'Evaluasi Individu',
+    ]);
+    const validStatuses = new Set<CoachLogbookStatus>([
+      'Belum diisi',
+      'Draft',
+      'Menunggu evaluasi',
+      'Lengkap',
+      'Perlu revisi',
+    ]);
+
+    const requestedStatus: CoachLogbookStatus = validStatuses.has(data.status as CoachLogbookStatus)
+      ? (data.status as CoachLogbookStatus)
+      : existingSnapData?.status || 'Draft';
+
+    // Non-admin coaches can never self-approve ('Lengkap') or forge 'Perlu revisi'
+    const safeStatus: CoachLogbookStatus = options?.isAdmin
+      ? requestedStatus
+      : requestedStatus === 'Lengkap' || requestedStatus === 'Perlu revisi'
+      ? 'Menunggu evaluasi'
+      : requestedStatus;
+
+    const cleanBoardIds = Array.from(
+      new Set(
+        (Array.isArray(data.coachBoardIds)
+          ? data.coachBoardIds
+          : existingSnapData?.coachBoardIds || []
+        )
+          .map((bid: string) => (bid || '').trim())
+          .filter(Boolean)
+          .map((bid: string) => sanitizeId(bid))
+      )
+    ).slice(0, 20);
+
+    const safeSessionId =
+      data.sessionId !== undefined
+        ? data.sessionId.trim()
+          ? sanitizeId(data.sessionId.trim())
+          : ''
+        : existingSnapData?.sessionId || '';
+
+    const safeDate =
+      typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.date.trim())
+        ? data.date.trim()
+        : existingSnapData?.date || new Date().toISOString().slice(0, 10);
+
+    const clampNum = (val: unknown, min: number, max: number, fallback = 0): number => {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    };
+
+    const realizationSummary = String(
+      data.realizationSummary ?? existingSnapData?.realizationSummary ?? ''
+    ).slice(0, 2000);
+    const realizationConfirmed = Boolean(
+      data.realizationConfirmed ?? existingSnapData?.realizationConfirmed ?? false
+    );
+
+    const payload = cleanObject(
+      {
+        id: logbookId,
+        sessionId: safeSessionId,
+        coachBoardIds: cleanBoardIds,
+        teamId: String(data.teamId || existingSnapData?.teamId || 'all').slice(0, 64),
+        coachId: sanitizeId(
+          existingSnapData?.coachId || data.coachId || auth.currentUser?.uid || 'coach'
+        ),
+        coachName: String(
+          data.coachName ||
+            existingSnapData?.coachName ||
+            auth.currentUser?.displayName ||
+            'Pelatih CFA'
+        ).slice(0, 120),
+        date: safeDate,
+        activityType: validActivityTypes.has(data.activityType as CoachLogbookActivityType)
+          ? (data.activityType as CoachLogbookActivityType)
+          : existingSnapData?.activityType || 'Sesi Latihan',
+        trainingTopic: String(
+          data.trainingTopic ?? existingSnapData?.trainingTopic ?? 'Sesi Latihan CFA'
+        )
+          .trim()
+          .slice(0, 160) || 'Sesi Latihan CFA',
+        trainingObjective: String(
+          data.trainingObjective ?? existingSnapData?.trainingObjective ?? ''
+        ).slice(0, 1000),
+        plannedDurationMinutes: clampNum(
+          data.plannedDurationMinutes ?? existingSnapData?.plannedDurationMinutes,
+          0,
+          600,
+          0
+        ),
+        actualDurationMinutes: clampNum(
+          data.actualDurationMinutes ?? existingSnapData?.actualDurationMinutes,
+          0,
+          600,
+          0
+        ),
+        plannedSummary: String(data.plannedSummary ?? existingSnapData?.plannedSummary ?? '').slice(
+          0,
+          2000
+        ),
+        realizationSummary,
+        realizationConfirmed,
+        attendancePresentCount: clampNum(
+          data.attendancePresentCount ?? existingSnapData?.attendancePresentCount,
+          0,
+          500,
+          0
+        ),
+        attendanceTotalCount: clampNum(
+          data.attendanceTotalCount ?? existingSnapData?.attendanceTotalCount,
+          0,
+          500,
+          0
+        ),
+        evaluationNotes: String(data.evaluationNotes ?? existingSnapData?.evaluationNotes ?? '').slice(
+          0,
+          2000
+        ),
+        playerHighlights: String(
+          data.playerHighlights ?? existingSnapData?.playerHighlights ?? ''
+        ).slice(0, 1500),
+        challengesAndObstacles: String(
+          data.challengesAndObstacles ?? existingSnapData?.challengesAndObstacles ?? ''
+        ).slice(0, 1500),
+        recommendations: String(data.recommendations ?? existingSnapData?.recommendations ?? '').slice(
+          0,
+          1500
+        ),
+        status: safeStatus,
+        // Preserve admin review metadata for non-admins so rules match strictly
+        adminFeedback: options?.isAdmin
+          ? String(data.adminFeedback ?? existingSnapData?.adminFeedback ?? '').slice(0, 1500)
+          : String(existingSnapData?.adminFeedback ?? ''),
+        reviewedByUid: options?.isAdmin
+          ? String(data.reviewedByUid ?? existingSnapData?.reviewedByUid ?? '').slice(0, 128)
+          : String(existingSnapData?.reviewedByUid ?? ''),
+        reviewedByName: options?.isAdmin
+          ? String(data.reviewedByName ?? existingSnapData?.reviewedByName ?? '').slice(0, 120)
+          : String(existingSnapData?.reviewedByName ?? ''),
+        reviewedAt: options?.isAdmin
+          ? data.reviewedAt ?? existingSnapData?.reviewedAt ?? ''
+          : existingSnapData?.reviewedAt ?? '',
+        submittedAt:
+          safeStatus === 'Menunggu evaluasi'
+            ? existingSnapData?.submittedAt || new Date().toISOString()
+            : data.submittedAt ?? existingSnapData?.submittedAt ?? '',
+        ...(existingSnapData
+          ? { createdAt: existingSnapData.createdAt }
+          : { createdAt: serverTimestamp() }),
+        updatedAt: serverTimestamp(),
+      },
+      [
+        'id',
+        'sessionId',
+        'coachBoardIds',
+        'teamId',
+        'coachId',
+        'coachName',
+        'date',
+        'activityType',
+        'trainingTopic',
+        'trainingObjective',
+        'plannedDurationMinutes',
+        'actualDurationMinutes',
+        'plannedSummary',
+        'realizationSummary',
+        'realizationConfirmed',
+        'attendancePresentCount',
+        'attendanceTotalCount',
+        'evaluationNotes',
+        'playerHighlights',
+        'challengesAndObstacles',
+        'recommendations',
+        'status',
+        'adminFeedback',
+        'reviewedByUid',
+        'reviewedByName',
+        'reviewedAt',
+        'submittedAt',
+        'createdAt',
+        'updatedAt',
+      ],
+      {
+        id: 128,
+        sessionId: 128,
+        teamId: 64,
+        coachId: 128,
+        coachName: 120,
+        trainingTopic: 160,
+        trainingObjective: 1000,
+        plannedSummary: 2000,
+        realizationSummary: 2000,
+        evaluationNotes: 2000,
+        playerHighlights: 1500,
+        challengesAndObstacles: 1500,
+        recommendations: 1500,
+        adminFeedback: 1500,
+        reviewedByUid: 128,
+        reviewedByName: 120,
+      }
+    );
+
+    try {
+      if (existingSnapData) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, payload);
+      }
+      const snap = await getDoc(ref);
+      return normalizeDocData<CoachLogbook>(snap.data());
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `coachLogbooks/${logbookId}`);
+    }
+  },
+
+  async reviewCoachLogbook(params: {
+    id: string;
+    status: 'Lengkap' | 'Perlu revisi';
+    adminFeedback: string;
+    reviewerUid: string;
+    reviewerName: string;
+  }): Promise<CoachLogbook> {
+    const logbookId = sanitizeId(params.id);
+    const ref = doc(db, 'coachLogbooks', logbookId);
+    try {
+      await updateDoc(ref, {
+        status: params.status,
+        adminFeedback: String(params.adminFeedback || '').trim().slice(0, 1500),
+        reviewedByUid: sanitizeId(params.reviewerUid),
+        reviewedByName: String(params.reviewerName || 'Administrator CFA').slice(0, 120),
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const snap = await getDoc(ref);
+      return normalizeDocData<CoachLogbook>(snap.data());
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `coachLogbooks/${logbookId}`);
+    }
+  },
+
+  async deleteCoachLogbook(id: string): Promise<boolean> {
+    try {
+      await deleteDoc(doc(db, 'coachLogbooks', id));
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `coachLogbooks/${id}`);
     }
   },
 
@@ -3930,6 +4224,7 @@ export const firestoreDb = {
         'academyEvents',
         'coachProfiles',
         'coachBoards',
+        'coachLogbooks',
         'parentInviteCodes',
         'parentLinkRequests',
         'childIdentityChangeRequests',
