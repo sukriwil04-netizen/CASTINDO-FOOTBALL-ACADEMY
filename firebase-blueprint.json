@@ -119,6 +119,7 @@
         "schoolGrade": { "type": "string", "maxLength": 40 },
         "joinDate": { "type": "string", "maxLength": 32 },
         "teamId": { "type": "string", "maxLength": 64 },
+        "playerCategory": { "type": "string", "enum": ["PRO", "RISING", "JUNIOR", "BEGINNER"] },
         "jerseyNumber": { "type": "number" },
         "primaryPosition": { "type": "string", "maxLength": 80 },
         "secondaryPosition": { "type": "string", "maxLength": 80 },

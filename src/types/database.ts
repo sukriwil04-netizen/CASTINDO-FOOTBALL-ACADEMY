@@ -35,6 +35,8 @@ export interface Team {
 
 export type DominantFoot = 'Kanan' | 'Kiri' | 'Keduanya';
 
+export type PlayerCategory = 'PRO' | 'RISING' | 'JUNIOR' | 'BEGINNER';
+
 export type PlayerStatus = 'active' | 'archived';
 
 export interface Player {
@@ -51,6 +53,7 @@ export interface Player {
   schoolGrade?: string; // Kelas
   joinDate: string; // 'YYYY-MM-DD'
   teamId: string;
+  playerCategory?: PlayerCategory; // 'PRO' | 'RISING' | 'JUNIOR' | 'BEGINNER'
   jerseyNumber?: number; // Nomor punggung atlet akademi
   primaryPosition: string; // 'Kiper', 'Bek Tengah', 'Bek Sayap Kanan', 'Bek Sayap Kiri', 'Gelandang', 'Penyerang Sayap', 'Penyerang Tengah'
   secondaryPosition?: string;

@@ -316,7 +316,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'fullName', 'birthDate', 'birthYear', 'teamId', 'primaryPosition', 'status', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
           'id', 'fullName', 'nickname', 'photoUrl', 'birthDate', 'birthPlace', 'birthYear',
-          'gender', 'address', 'school', 'schoolGrade', 'joinDate', 'teamId', 'jerseyNumber',
+          'gender', 'address', 'school', 'schoolGrade', 'joinDate', 'teamId', 'playerCategory', 'jerseyNumber',
           'primaryPosition', 'secondaryPosition', 'dominantFoot', 'playingExperience',
           'previousClub', 'additionalNotes', 'parentId', 'guardianIds', 'guardianName', 'guardianContact',
           'guardianRelation', 'status', 'coachNotes', 'coachNotesForParent',
@@ -337,6 +337,7 @@ service cloud.firestore {
         isOptionalString(data, 'schoolGrade', 40) &&
         isOptionalString(data, 'joinDate', 32) &&
         isNonEmptyString(data.teamId, 64) &&
+        (!('playerCategory' in data) || data.playerCategory in ['PRO', 'RISING', 'JUNIOR', 'BEGINNER']) &&
         (!('jerseyNumber' in data) || data.jerseyNumber is number) &&
         isNonEmptyString(data.primaryPosition, 80) &&
         isOptionalString(data, 'secondaryPosition', 80) &&

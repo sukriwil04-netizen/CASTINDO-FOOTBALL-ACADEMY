@@ -22,8 +22,14 @@ import {
   RefreshCw,
   CheckCircle2,
 } from 'lucide-react';
-import { Player } from '../types/database.ts';
+import { Player, PlayerCategory } from '../types/database.ts';
 import { useData } from '../context/DataContext.tsx';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  countPlayersByCategory,
+  resolvePlayerCategory,
+} from '../utils/playerCategories.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { formatIndonesianDate, calculateAge } from '../utils/formatters.ts';
 import { PlayerFormModal } from '../components/players/PlayerFormModal.tsx';
@@ -63,6 +69,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     getPlayerAttendanceStats,
     selectedTeamId,
     setSelectedTeamId,
+    updatePlayer,
     archivePlayer,
     deletePlayer,
     isLoading,
@@ -281,6 +288,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [birthYearFilter, setBirthYearFilter] = useState<string>('all');
   const [positionFilter, setPositionFilter] = useState<string>('all');
   const [positionCategoryFilter, setPositionCategoryFilter] = useState<PositionCategory>('all');
+  const [playerCategoryFilter, setPlayerCategoryFilter] = useState<'all' | PlayerCategory>('all');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
   const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'birth_desc' | 'id_asc'>('name_asc');
   const [selectedCardPlayerId, setSelectedCardPlayerId] = useState<string | null>(
@@ -318,6 +326,13 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         if (statusFilter !== 'all' && p.status !== statusFilter) return false;
         // Team filter
         if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+        // Player grouping category filter (PRO / RISING / JUNIOR / BEGINNER)
+        if (
+          playerCategoryFilter !== 'all' &&
+          resolvePlayerCategory(p).category !== playerCategoryFilter
+        ) {
+          return false;
+        }
         // Birth year
         if (birthYearFilter !== 'all' && String(p.birthYear) !== birthYearFilter) return false;
         // Position category tabs (Semua / Penyerang / Gelandang / Bek / Kiper)
@@ -353,6 +368,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     players,
     statusFilter,
     selectedTeamId,
+    playerCategoryFilter,
     birthYearFilter,
     positionFilter,
     positionCategoryFilter,
@@ -386,10 +402,29 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     getPlayerAttendanceStats,
   ]);
 
+  const categoryBasePlayers = useMemo(() => {
+    return players.filter((p) => {
+      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      return true;
+    });
+  }, [players, statusFilter, selectedTeamId]);
+
+  const playerCategoryCounts = useMemo(
+    () => countPlayersByCategory(categoryBasePlayers),
+    [categoryBasePlayers]
+  );
+
   const positionCategoryCounts = useMemo(() => {
     const base = players.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
       if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      if (
+        playerCategoryFilter !== 'all' &&
+        resolvePlayerCategory(p).category !== playerCategoryFilter
+      ) {
+        return false;
+      }
       if (birthYearFilter !== 'all' && String(p.birthYear) !== birthYearFilter) return false;
       return true;
     });
@@ -404,7 +439,20 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       counts[getPositionCategory(p.primaryPosition)]++;
     });
     return counts;
-  }, [players, statusFilter, selectedTeamId, birthYearFilter]);
+  }, [players, statusFilter, selectedTeamId, playerCategoryFilter, birthYearFilter]);
+
+  const handleQuickCategoryChange = async (player: Player, nextCategory: PlayerCategory) => {
+    const current = resolvePlayerCategory(player).category;
+    if (nextCategory === current) return;
+    try {
+      await updatePlayer(player.id, { playerCategory: nextCategory });
+      setSyncSuccessMsg(`Kategori ${player.fullName} berhasil diubah ke ${nextCategory}.`);
+      setTimeout(() => setSyncSuccessMsg(null), 4000);
+    } catch (err: any) {
+      setSyncErrorMsg(`Gagal mengubah kategori: ${formatUserErrorMessage(err)}`);
+      setTimeout(() => setSyncErrorMsg(null), 6000);
+    }
+  };
 
   const handleExportCsv = () => {
     if (filteredPlayers.length === 0) return;
@@ -415,6 +463,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       'Nama Panggilan',
       'Tanggal Lahir',
       'Tahun Lahir',
+      'Kategori Kelompok',
       'Kelompok Tim',
       'Posisi Utama',
       'Posisi Alternatif',
@@ -431,6 +480,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       p.nickname,
       p.birthDate,
       p.birthYear,
+      resolvePlayerCategory(p).category,
       p.teamId,
       p.primaryPosition,
       p.secondaryPosition || '',
@@ -580,6 +630,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       {/* Active Filter Helper Banner */}
       {players.length > 0 &&
         ((!coachScopedTeamId && selectedTeamId !== 'all') ||
+          playerCategoryFilter !== 'all' ||
           birthYearFilter !== 'all' ||
           positionFilter !== 'all' ||
           positionCategoryFilter !== 'all' ||
@@ -592,7 +643,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 Menampilkan <strong>{filteredPlayers.length}</strong> dari total <strong>{players.length}</strong> atlet di database.
                 {selectedTeamId !== 'all' && (
                   <span className="ml-1 text-[#1D4E89] font-semibold">
-                    (Kelompok: {teams.find((t) => t.id === selectedTeamId)?.name || selectedTeamId})
+                    (Tim: {teams.find((t) => t.id === selectedTeamId)?.name || selectedTeamId})
+                  </span>
+                )}
+                {playerCategoryFilter !== 'all' && (
+                  <span className="ml-1 text-[#1D4E89] font-semibold">
+                    (Kategori: {playerCategoryFilter})
                   </span>
                 )}
               </span>
@@ -601,6 +657,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               onClick={() => {
                 setSelectedTeamId(coachScopedTeamId || 'all');
                 setStatusFilter('active');
+                setPlayerCategoryFilter('all');
                 setBirthYearFilter('all');
                 setPositionFilter('all');
                 setPositionCategoryFilter('all');
@@ -728,6 +785,92 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         </div>
       </div>
 
+      {/* 4-Category Player Group Summary & Quick Filter Strip */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#0F2744]">
+              Kategori Kelompok Pemain
+            </h3>
+            <p className="text-[11px] text-[#475D78]">
+              Pilih kartu kategori untuk memfilter daftar atlet secara instan.
+            </p>
+          </div>
+          {playerCategoryFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setPlayerCategoryFilter('all')}
+              className="text-xs font-bold text-[#1D4E89] hover:text-[#0F2744] underline cursor-pointer"
+            >
+              Tampilkan Semua Kategori ({categoryBasePlayers.length})
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {PLAYER_CATEGORIES.map((cat) => {
+            const meta = PLAYER_CATEGORY_META[cat];
+            const count = playerCategoryCounts[cat];
+            const isActive = playerCategoryFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() =>
+                  setPlayerCategoryFilter((prev) => (prev === cat ? 'all' : cat))
+                }
+                aria-pressed={isActive}
+                className={`group relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 text-left transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0F2744] border-[#0F2744] text-white shadow-sm'
+                    : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744]'
+                }`}
+              >
+                <div
+                  className={`absolute inset-x-0 top-0 h-1 ${
+                    isActive ? 'bg-amber-400' : meta.accentBar
+                  }`}
+                />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${
+                        isActive
+                          ? `${meta.onDarkBg} ${meta.onDarkText} ${meta.onDarkBorder}`
+                          : `${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                    <div
+                      className={`text-[11px] font-semibold mt-1.5 ${
+                        isActive ? 'text-[#DCE8F8]' : 'text-[#475D78]'
+                      }`}
+                    >
+                      Kelahiran {meta.birthYearLabel}
+                    </div>
+                  </div>
+                  <div
+                    className={`font-display text-2xl sm:text-3xl font-extrabold leading-none cfa-tabular ${
+                      isActive ? 'text-white' : 'text-[#0F2744]'
+                    }`}
+                  >
+                    {count}
+                  </div>
+                </div>
+                <p
+                  className={`text-[11px] mt-1.5 truncate ${
+                    isActive ? 'text-[#BFDBFE]' : 'text-[#627D98]'
+                  }`}
+                >
+                  {meta.shortDesc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Position Category Filter Tabs (CoachPro style) */}
       <div className="flex flex-wrap items-center gap-2">
         {(
@@ -810,6 +953,23 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             ))}
           </select>
 
+          {/* Player Category Filter */}
+          <select
+            value={playerCategoryFilter}
+            onChange={(e) =>
+              setPlayerCategoryFilter(e.target.value as 'all' | PlayerCategory)
+            }
+            aria-label="Filter kategori kelompok pemain"
+            className="px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-semibold"
+          >
+            <option value="all">Semua Kategori</option>
+            {PLAYER_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+              </option>
+            ))}
+          </select>
+
           {/* Birth Year */}
           <select
             value={birthYearFilter}
@@ -882,6 +1042,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                     <th className="px-4 py-3">Player ID</th>
                     <th className="px-4 py-3">Nama Lengkap & Panggilan</th>
                     <th className="px-4 py-3">Kelahiran (Usia)</th>
+                    <th className="px-4 py-3">Kategori</th>
                     <th className="px-4 py-3">Tim & Posisi 7v7</th>
                     <th className="px-4 py-3">Kaki</th>
                     <th className="px-4 py-3">Wali / Kontak</th>
@@ -893,6 +1054,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                   {filteredPlayers.map((player) => {
                     const age = calculateAge(player.birthDate);
                     const team = teams.find((t) => t.id === player.teamId);
+                    const resolvedCat = resolvePlayerCategory(player);
                     return (
                       <tr
                         key={player.id}
@@ -931,6 +1093,37 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="font-semibold text-gray-800">{player.birthYear}</div>
                           <div className="text-[11px] text-gray-500">{age.text}</div>
+                        </td>
+                        <td
+                          className="px-4 py-3 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {canManagePlayers ? (
+                            <select
+                              aria-label={`Ubah kategori ${player.fullName}`}
+                              value={resolvedCat.category}
+                              onChange={(e) =>
+                                handleQuickCategoryChange(
+                                  player,
+                                  e.target.value as PlayerCategory
+                                )
+                              }
+                              className={`px-2 py-1 rounded-md text-[10px] font-extrabold tracking-wider border cursor-pointer focus:outline-hidden ${resolvedCat.meta.badgeBg} ${resolvedCat.meta.badgeText} ${resolvedCat.meta.badgeBorder}`}
+                            >
+                              {PLAYER_CATEGORIES.map((cat) => (
+                                <option key={cat} value={cat} className="bg-white text-[#0F2744] font-semibold">
+                                  {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span
+                              title={`${resolvedCat.meta.label} (${resolvedCat.meta.birthYearLabel})`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${resolvedCat.meta.badgeBg} ${resolvedCat.meta.badgeText} ${resolvedCat.meta.badgeBorder}`}
+                            >
+                              {resolvedCat.meta.label}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="font-bold text-gray-800">{player.primaryPosition}</div>
@@ -1077,6 +1270,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 onClick={() => {
                   setSelectedTeamId(coachScopedTeamId || 'all');
                   setStatusFilter('active');
+                  setPlayerCategoryFilter('all');
                   setBirthYearFilter('all');
                   setPositionFilter('all');
                   setPositionCategoryFilter('all');

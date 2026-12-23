@@ -29,6 +29,13 @@ import {
 } from 'lucide-react';
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
+import type { PlayerCategory } from '../types/database.ts';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  countPlayersByCategory,
+  resolvePlayerCategory,
+} from '../utils/playerCategories.ts';
 import { formatIndonesianDate } from '../utils/formatters.ts';
 import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 import {
@@ -81,6 +88,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const { canManagePlayers, canManageSessions, isAdmin, isCoach, currentUser } = useAuth();
   const [individualPlayerId, setIndividualPlayerId] = useState<string>('all');
+  const [selectedPlayerCategory, setSelectedPlayerCategory] = useState<'all' | PlayerCategory>('all');
   const [squadSearch, setSquadSearch] = useState<string>('');
   const [wibNow, setWibNow] = useState(() => getWibNowParts());
   const [calendarViewMode, setCalendarViewMode] = useState<'weekly' | 'monthly'>('weekly');
@@ -124,15 +132,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return Array.from(years).sort((a, b) => b - a);
   }, [players]);
 
-  // Filter players based on selected team, birth year & individual selection
+  const categoryBasePlayers = useMemo(() => {
+    return activePlayers.filter((p) => {
+      if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      if (selectedBirthYear !== 'all' && String(p.birthYear) !== selectedBirthYear) return false;
+      return true;
+    });
+  }, [activePlayers, selectedTeamId, selectedBirthYear]);
+
+  const playerCategoryCounts = useMemo(
+    () => countPlayersByCategory(categoryBasePlayers),
+    [categoryBasePlayers]
+  );
+
+  // Filter players based on selected team, category, birth year & individual selection
   const filteredPlayers = useMemo(() => {
     return activePlayers.filter((p) => {
       if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      if (
+        selectedPlayerCategory !== 'all' &&
+        resolvePlayerCategory(p).category !== selectedPlayerCategory
+      ) {
+        return false;
+      }
       if (selectedBirthYear !== 'all' && String(p.birthYear) !== selectedBirthYear) return false;
       if (individualPlayerId !== 'all' && p.id !== individualPlayerId) return false;
       return true;
     });
-  }, [activePlayers, selectedTeamId, selectedBirthYear, individualPlayerId]);
+  }, [activePlayers, selectedTeamId, selectedPlayerCategory, selectedBirthYear, individualPlayerId]);
 
   const squadPreviewPlayers = useMemo(() => {
     const q = squadSearch.trim().toLowerCase();
@@ -508,6 +535,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {birthYearOptions.map((y) => (
                 <option key={y} value={String(y)}>
                   Kelahiran {y}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedPlayerCategory}
+              onChange={(e) =>
+                setSelectedPlayerCategory(e.target.value as 'all' | PlayerCategory)
+              }
+              aria-label="Filter kategori kelompok pemain"
+              className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer"
+            >
+              <option value="all">Semua Kategori</option>
+              {PLAYER_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
                 </option>
               ))}
             </select>
@@ -1033,6 +1076,99 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
+      {/* 3.4 KATEGORI KELOMPOK PEMAIN (PRO / RISING / JUNIOR / BEGINNER) */}
+      <section className="space-y-4">
+        <EditorialSectionHeader
+          eyebrow="Pembagian Kelompok Usia"
+          title="Kategori Kelompok Pemain"
+          subtitle="Distribusi atlet aktif berdasarkan jenjang pembinaan. Klik kartu kategori untuk memfilter dashboard."
+          action={
+            <div className="flex items-center gap-3">
+              {selectedPlayerCategory !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlayerCategory('all')}
+                  className="text-xs font-bold text-[#1D4E89] hover:text-[#0F2744] underline cursor-pointer"
+                >
+                  Tampilkan Semua ({categoryBasePlayers.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('players')}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89] hover:text-[#0F2744] cursor-pointer"
+              >
+                <span>Kelola Kategori</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          }
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {PLAYER_CATEGORIES.map((cat) => {
+            const meta = PLAYER_CATEGORY_META[cat];
+            const count = playerCategoryCounts[cat];
+            const isActive = selectedPlayerCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() =>
+                  setSelectedPlayerCategory((prev) => (prev === cat ? 'all' : cat))
+                }
+                aria-pressed={isActive}
+                className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 text-left transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0F2744] border-[#0F2744] text-white shadow-sm'
+                    : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744]'
+                }`}
+              >
+                <div
+                  className={`absolute inset-x-0 top-0 h-1 ${
+                    isActive ? 'bg-amber-400' : meta.accentBar
+                  }`}
+                />
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${
+                        isActive
+                          ? `${meta.onDarkBg} ${meta.onDarkText} ${meta.onDarkBorder}`
+                          : `${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                    <div
+                      className={`text-xs font-semibold mt-2 ${
+                        isActive ? 'text-[#DCE8F8]' : 'text-[#475D78]'
+                      }`}
+                    >
+                      Kelahiran {meta.birthYearLabel}
+                    </div>
+                  </div>
+                  <div
+                    className={`font-display text-3xl font-extrabold leading-none cfa-tabular ${
+                      isActive ? 'text-white' : 'text-[#0F2744]'
+                    }`}
+                  >
+                    {count}
+                  </div>
+                </div>
+                <p
+                  className={`text-[11px] mt-2 leading-relaxed ${
+                    isActive ? 'text-[#BFDBFE]' : 'text-[#627D98]'
+                  }`}
+                >
+                  {meta.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 3.5 DATABASE PEMAIN SKUAD (TERSEDIA UNTUK ADMIN & PELATIH) */}
       <EditorialSurface className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1078,6 +1214,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {squadPreviewPlayers.slice(0, 8).map((p) => {
                 const playerTeam = teams.find((t) => t.id === p.teamId);
                 const teamLabel = playerTeam?.name ? playerTeam.name.replace('Castindo ', '') : p.teamId;
+                const resolvedCat = resolvePlayerCategory(p);
                 return (
                   <button
                     key={p.id}
@@ -1114,8 +1251,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="text-[11px] text-[#475D78] truncate mt-0.5">
                         {p.primaryPosition}
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#627D98] mt-1 font-medium">
-                        <span className="truncate text-[#1D4E89] font-semibold">{teamLabel}</span>
+                      <div className="flex items-center justify-between gap-1.5 text-[10px] text-[#627D98] mt-1 font-medium">
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider border shrink-0 ${resolvedCat.meta.badgeBg} ${resolvedCat.meta.badgeText} ${resolvedCat.meta.badgeBorder}`}
+                        >
+                          {resolvedCat.meta.label}
+                        </span>
+                        <span className="truncate text-[#1D4E89] font-semibold flex-1 text-right">{teamLabel}</span>
                         <span className="font-mono shrink-0">{p.birthYear}</span>
                       </div>
                     </div>
@@ -1148,12 +1290,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 : 'Tidak ada pemain yang cocok dengan pencarian atau filter skuad saat ini.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {(squadSearch || selectedTeamId !== 'all' || selectedBirthYear !== 'all' || individualPlayerId !== 'all') && (
+              {(squadSearch || selectedTeamId !== 'all' || selectedPlayerCategory !== 'all' || selectedBirthYear !== 'all' || individualPlayerId !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSquadSearch('');
                     if (!coachScopedTeamId) setSelectedTeamId('all');
+                    setSelectedPlayerCategory('all');
                     setSelectedBirthYear('all');
                     setIndividualPlayerId('all');
                   }}

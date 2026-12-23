@@ -19,8 +19,13 @@ import {
   Info,
   Printer,
 } from 'lucide-react';
-import { Player } from '../../types/database.ts';
+import { Player, PlayerCategory } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  resolvePlayerCategory,
+} from '../../utils/playerCategories.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { ParentReportPrintModal } from '../parent/ParentReportPrintModal.tsx';
 import {
@@ -57,6 +62,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onEdit,
 }) => {
   const {
+    players,
     teams,
     sessions,
     attendanceRecords,
@@ -67,6 +73,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     ltadGoals,
     promotionReviews,
     archivePlayer,
+    updatePlayer,
     getPlayerAttendanceStats,
     getPlayerTrainingLoadStats,
   } = useData();
@@ -77,38 +84,40 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
   if (!isOpen || !player) return null;
 
-  const team = teams.find((t) => t.id === player.teamId);
-  const ageInfo = calculateAge(player.birthDate);
-  const attStats = getPlayerAttendanceStats(player.id);
-  const loadStats = getPlayerTrainingLoadStats(player.id);
+  const livePlayer = players.find((p) => p.id === player.id) || player;
+  const resolvedCategory = resolvePlayerCategory(livePlayer);
+  const team = teams.find((t) => t.id === livePlayer.teamId);
+  const ageInfo = calculateAge(livePlayer.birthDate);
+  const attStats = getPlayerAttendanceStats(livePlayer.id);
+  const loadStats = getPlayerTrainingLoadStats(livePlayer.id);
 
   // Player's evaluations
   const playerEvals = evaluations
-    .filter((e) => e.playerId === player.id)
+    .filter((e) => e.playerId === livePlayer.id)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // Player's motor test results
   const playerMotorResults = motorTestResults
-    .filter((r) => r.playerId === player.id)
+    .filter((r) => r.playerId === livePlayer.id)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // Player's LTAD goals
   const playerLtad = ltadGoals
-    .filter((g) => g.playerId === player.id)
+    .filter((g) => g.playerId === livePlayer.id)
     .sort((a, b) => b.setDate.localeCompare(a.setDate));
 
   // Player's promotion reviews
   const playerPromReviews = promotionReviews
-    .filter((r) => r.playerId === player.id)
+    .filter((r) => r.playerId === livePlayer.id)
     .sort((a, b) => b.reviewDate.localeCompare(a.reviewDate));
 
   // Sessions where player participated
   const playerSessionRecords = attendanceRecords
-    .filter((a) => a.playerId === player.id)
+    .filter((a) => a.playerId === livePlayer.id)
     .map((a) => {
       const sess = sessions.find((s) => s.id === a.sessionId);
       const tl = trainingLoads.find(
-        (t) => t.sessionId === a.sessionId && t.playerId === player.id
+        (t) => t.sessionId === a.sessionId && t.playerId === livePlayer.id
       );
       return { attendance: a, session: sess, load: tl };
     })
@@ -119,8 +128,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     });
 
   const handleArchiveToggle = async () => {
-    const isArchived = player.status === 'archived';
-    await archivePlayer(player.id, !isArchived);
+    const isArchived = livePlayer.status === 'archived';
+    await archivePlayer(livePlayer.id, !isArchived);
+  };
+
+  const handleQuickCategoryChange = async (nextCategory: PlayerCategory) => {
+    if (nextCategory === resolvedCategory.category) return;
+    await updatePlayer(livePlayer.id, { playerCategory: nextCategory });
   };
 
   const tabs: { id: ProfileTab; label: string; count?: number }[] = [
@@ -162,6 +176,12 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       #{player.jerseyNumber}
                     </span>
                   )}
+                  <span
+                    title={`${resolvedCategory.meta.label} (${resolvedCategory.meta.birthYearLabel}) — ${resolvedCategory.meta.description}`}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${resolvedCategory.meta.onDarkBg} ${resolvedCategory.meta.onDarkText} ${resolvedCategory.meta.onDarkBorder}`}
+                  >
+                    {resolvedCategory.meta.label}
+                  </span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#1D4E89]/30 text-[#DCE8F8] border border-[#3B74B5]/30">
                     {player.id}
                   </span>
@@ -187,6 +207,28 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                   <span>Posisi: <strong>{player.primaryPosition}</strong></span>
                   <span>•</span>
                   <span>Kaki: <strong>{player.dominantFoot}</strong></span>
+                  {canManagePlayers && (
+                    <>
+                      <span>•</span>
+                      <label className="inline-flex items-center gap-1.5">
+                        <span>Kategori:</span>
+                        <select
+                          aria-label="Ubah kategori kelompok pemain"
+                          value={resolvedCategory.category}
+                          onChange={(e) =>
+                            handleQuickCategoryChange(e.target.value as PlayerCategory)
+                          }
+                          className="px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-white border border-white/25 text-[11px] font-bold focus:outline-hidden cursor-pointer"
+                        >
+                          {PLAYER_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat} className="text-[#0F2744] bg-white">
+                              {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

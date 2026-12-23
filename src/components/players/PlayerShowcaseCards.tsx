@@ -9,6 +9,7 @@ import {
   getPositionShortCode,
   splitPlayerDisplayName,
 } from '../../utils/playerAttributes.ts';
+import { resolvePlayerCategory } from '../../utils/playerCategories.ts';
 
 interface PlayerPortraitProps {
   player: Player;
@@ -95,6 +96,7 @@ export const PlayerSquadListCard: React.FC<PlayerSquadListCardProps> = ({
     player.jerseyNumber !== undefined && player.jerseyNumber !== null
       ? String(player.jerseyNumber)
       : '—';
+  const resolvedCat = resolvePlayerCategory(player);
 
   return (
     <div
@@ -150,6 +152,18 @@ export const PlayerSquadListCard: React.FC<PlayerSquadListCardProps> = ({
               >
                 {family}
               </h3>
+              <div className="mt-1 flex items-center gap-1.5">
+                <span
+                  title={`${resolvedCat.meta.label} · ${resolvedCat.meta.description}`}
+                  className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide border ${
+                    isSelected
+                      ? `${resolvedCat.meta.onDarkBg} ${resolvedCat.meta.onDarkText} ${resolvedCat.meta.onDarkBorder}`
+                      : `${resolvedCat.meta.badgeBg} ${resolvedCat.meta.badgeText} ${resolvedCat.meta.badgeBorder}`
+                  }`}
+                >
+                  {resolvedCat.meta.label}
+                </span>
+              </div>
             </div>
 
             {/* Outlined Jersey Number (matching CoachPro squad card) */}
@@ -256,6 +270,7 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
   const categoryLabel = getPositionCategoryLabel(category).toUpperCase();
   const posCode = getPositionShortCode(player.primaryPosition);
   const { given, family } = splitPlayerDisplayName(player.fullName);
+  const resolvedCat = resolvePlayerCategory(player);
 
   const getBarToneClass = (score: number | null) => {
     if (score === null) return 'bg-[#DCE4EE]';
@@ -286,12 +301,20 @@ export const PlayerSpotlightCard: React.FC<PlayerSpotlightCardProps> = ({
 
           {/* Right Athlete Headline & Metadata Grid */}
           <div className="flex-1 min-w-0 pb-4 sm:pb-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#C7DCF2]">
-                {categoryLabel}
-              </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#C7DCF2]">
+                  {categoryLabel}
+                </span>
+                <span
+                  title={`${resolvedCat.meta.label} (Kelahiran ${resolvedCat.meta.birthYearLabel}) — ${resolvedCat.meta.description}`}
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${resolvedCat.meta.onDarkBg} ${resolvedCat.meta.onDarkText} ${resolvedCat.meta.onDarkBorder}`}
+                >
+                  {resolvedCat.meta.label}
+                </span>
+              </div>
               {player.jerseyNumber !== undefined && player.jerseyNumber !== null && (
-                <span className="font-mono text-xs font-bold text-[#1D4E89] cfa-tabular">
+                <span className="font-mono text-xs font-bold text-[#1D4E89] cfa-tabular bg-white/90 px-1.5 py-0.5 rounded-md">
                   #{player.jerseyNumber}
                 </span>
               )}

@@ -15,9 +15,15 @@ import {
   Sparkles,
   Crop,
 } from 'lucide-react';
-import { DominantFoot, Player } from '../../types/database.ts';
+import { DominantFoot, Player, PlayerCategory } from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  isBirthYearInCategoryRange,
+  resolvePlayerCategory,
+} from '../../utils/playerCategories.ts';
 import {
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_LABEL,
@@ -64,6 +70,9 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
     playerToEdit?.joinDate || new Date().toISOString().split('T')[0]
   );
   const [teamId, setTeamId] = useState(playerToEdit?.teamId || 'team-b');
+  const [playerCategory, setPlayerCategory] = useState<PlayerCategory>(
+    playerToEdit ? resolvePlayerCategory(playerToEdit).category : 'JUNIOR'
+  );
   const [primaryPosition, setPrimaryPosition] = useState(
     playerToEdit?.primaryPosition || 'Gelandang'
   );
@@ -142,6 +151,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
         setBirthDate(playerToEdit.birthDate || '');
         setJoinDate(playerToEdit.joinDate || new Date().toISOString().split('T')[0]);
         setTeamId(playerToEdit.teamId || 'team-b');
+        setPlayerCategory(resolvePlayerCategory(playerToEdit).category);
         setPrimaryPosition(playerToEdit.primaryPosition || 'Gelandang');
         setJerseyNumber(playerToEdit.jerseyNumber !== undefined ? String(playerToEdit.jerseyNumber) : '');
         setSecondaryPosition(playerToEdit.secondaryPosition || '');
@@ -167,6 +177,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
         setBirthDate('2016-05-12');
         setJoinDate(new Date().toISOString().split('T')[0]);
         setTeamId('team-b');
+        setPlayerCategory('JUNIOR');
         setPrimaryPosition('Gelandang');
         setJerseyNumber('');
         setSecondaryPosition('');
@@ -230,6 +241,7 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
         birthDate,
         joinDate,
         teamId,
+        playerCategory,
         jerseyNumber: jerseyNumber.trim() ? parseInt(jerseyNumber.trim(), 10) : undefined,
         primaryPosition,
         secondaryPosition: secondaryPosition || undefined,
@@ -557,6 +569,30 @@ export const PlayerFormModal: React.FC<PlayerFormModalProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Kategori Kelompok Pemain
+                </label>
+                <select
+                  value={playerCategory}
+                  onChange={(e) => setPlayerCategory(e.target.value as PlayerCategory)}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-bold text-[#0F2744]"
+                >
+                  {PLAYER_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat} — Kelahiran {PLAYER_CATEGORY_META[cat].birthYearLabel} ({PLAYER_CATEGORY_META[cat].shortDesc})
+                    </option>
+                  ))}
+                </select>
+                {typeof birthYear === 'number' &&
+                  Number.isFinite(birthYear) &&
+                  !isBirthYearInCategoryRange(birthYear, playerCategory) && (
+                    <p className="text-[10px] text-amber-700 mt-1">
+                      Catatan: Rentang umum {playerCategory} adalah {PLAYER_CATEGORY_META[playerCategory].birthYearLabel}, namun Admin tetap dapat menempatkan pemain kelahiran {birthYear} di sini.
+                    </p>
+                  )}
               </div>
 
               <div>

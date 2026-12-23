@@ -185,6 +185,7 @@ const PLAYER_KEYS = [
   'schoolGrade',
   'joinDate',
   'teamId',
+  'playerCategory',
   'jerseyNumber',
   'primaryPosition',
   'secondaryPosition',
@@ -1934,6 +1935,10 @@ export const firestoreDb = {
       schoolGrade: p.schoolGrade || '',
       joinDate: p.joinDate || nowIso.split('T')[0],
       teamId: p.teamId || 'team-b',
+      ...(p.playerCategory &&
+      ['PRO', 'RISING', 'JUNIOR', 'BEGINNER'].includes(p.playerCategory)
+        ? { playerCategory: p.playerCategory }
+        : {}),
       jerseyNumber: typeof p.jerseyNumber === 'number' ? p.jerseyNumber : undefined,
       primaryPosition: p.primaryPosition || 'Gelandang Tengah (Central Midfield)',
       secondaryPosition: p.secondaryPosition || '',
@@ -1970,6 +1975,12 @@ export const firestoreDb = {
     const cleanP: Record<string, any> = { ...p };
     if (p.birthDate) {
       cleanP.birthYear = normalizeBirthYear(p.birthDate, p.birthYear);
+    }
+    if (
+      cleanP.playerCategory !== undefined &&
+      !['PRO', 'RISING', 'JUNIOR', 'BEGINNER'].includes(String(cleanP.playerCategory))
+    ) {
+      delete cleanP.playerCategory;
     }
     delete cleanP.createdAt;
     delete cleanP.id;
