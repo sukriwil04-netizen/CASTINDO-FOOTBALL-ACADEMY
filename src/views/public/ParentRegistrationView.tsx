@@ -60,6 +60,7 @@ interface AthleteInput {
   address: string;
   school: string;
   schoolGrade: string;
+  jerseyNumber: string;
   primaryPosition: string;
   secondaryPosition: string;
   dominantFoot: DominantFoot;
@@ -78,6 +79,7 @@ const createDefaultAthlete = (): AthleteInput => ({
   address: '',
   school: '',
   schoolGrade: '',
+  jerseyNumber: '',
   primaryPosition: POSITIONS[0],
   secondaryPosition: '',
   dominantFoot: 'Kanan',
@@ -242,6 +244,15 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
         setErrorMessage(`Posisi bermain utama untuk ${childName} wajib dipilih.`);
         return;
       }
+      const rawJersey = child.jerseyNumber.trim();
+      if (rawJersey !== '') {
+        const parsed = Number(rawJersey);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 99) {
+          setActiveChildIndex(i);
+          setErrorMessage(`Nomor jersey untuk ${childName} harus berupa angka bulat antara 1 sampai 99.`);
+          return;
+        }
+      }
     }
 
     if (athletes.length > MAX_CHILDREN) {
@@ -251,23 +262,31 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
 
     setIsSubmitting(true);
     try {
-      const formattedAthletes = athletes.map((a) => ({
-        fullName: a.fullName.trim(),
-        nickname: a.nickname.trim(),
-        birthDate: a.birthDate,
-        birthPlace: a.birthPlace.trim(),
-        gender: a.gender,
-        photoUrl: a.photoUrl.trim() || undefined,
-        address: a.address.trim() || undefined,
-        school: a.school.trim() || undefined,
-        schoolGrade: a.schoolGrade.trim() || undefined,
-        primaryPosition: a.primaryPosition,
-        secondaryPosition: a.secondaryPosition || undefined,
-        dominantFoot: a.dominantFoot,
-        playingExperience: a.playingExperience,
-        previousClub: a.previousClub.trim() || undefined,
-        additionalNotes: a.additionalNotes.trim() || undefined,
-      }));
+      const formattedAthletes = athletes.map((a) => {
+        const rawJersey = a.jerseyNumber.trim();
+        const parsedJersey = rawJersey !== '' ? Number(rawJersey) : undefined;
+        return {
+          fullName: a.fullName.trim(),
+          nickname: a.nickname.trim(),
+          birthDate: a.birthDate,
+          birthPlace: a.birthPlace.trim(),
+          gender: a.gender,
+          photoUrl: a.photoUrl.trim() || undefined,
+          address: a.address.trim() || undefined,
+          school: a.school.trim() || undefined,
+          schoolGrade: a.schoolGrade.trim() || undefined,
+          jerseyNumber:
+            parsedJersey !== undefined && Number.isInteger(parsedJersey) && parsedJersey >= 1 && parsedJersey <= 99
+              ? parsedJersey
+              : undefined,
+          primaryPosition: a.primaryPosition,
+          secondaryPosition: a.secondaryPosition || undefined,
+          dominantFoot: a.dominantFoot,
+          playingExperience: a.playingExperience,
+          previousClub: a.previousClub.trim() || undefined,
+          additionalNotes: a.additionalNotes.trim() || undefined,
+        };
+      });
 
       const result = await registerParentWithAthlete(
         {
@@ -945,17 +964,36 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Klub / SSB / Akademi Sebelumnya (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={currentAthlete.previousClub}
-                      onChange={(e) => updateCurrentAthlete('previousClub', e.target.value)}
-                      placeholder="Contoh: SSB Tunas Bangsa (atau kosongkan jika pemula)"
-                      className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Nomor Jersey / Punggung (Opsional)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        step={1}
+                        inputMode="numeric"
+                        value={currentAthlete.jerseyNumber}
+                        onChange={(e) => updateCurrentAthlete('jerseyNumber', e.target.value)}
+                        placeholder="Contoh: 10 (1–99)"
+                        className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Klub / SSB / Akademi Sebelumnya (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={currentAthlete.previousClub}
+                        onChange={(e) => updateCurrentAthlete('previousClub', e.target.value)}
+                        placeholder="Contoh: SSB Tunas Bangsa (atau kosongkan jika pemula)"
+                        className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
                   </div>
 
                   <div>
@@ -1104,7 +1142,10 @@ export const ParentRegistrationView: React.FC<ParentRegistrationViewProps> = ({
                             <span className="font-medium text-slate-200 block mt-0.5">
                               {reg.primaryPosition}
                             </span>
-                            <span className="text-[11px] text-slate-400">Kaki: {reg.dominantFoot}</span>
+                            <span className="text-[11px] text-slate-400">
+                              Kaki: {reg.dominantFoot}
+                              {typeof reg.jerseyNumber === 'number' ? ` · Jersey #${reg.jerseyNumber}` : ''}
+                            </span>
                           </div>
                         </div>
                       </div>

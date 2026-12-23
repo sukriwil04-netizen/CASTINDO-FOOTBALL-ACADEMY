@@ -87,6 +87,7 @@ interface AuthContextType {
         address?: string;
         school?: string;
         schoolGrade?: string;
+        jerseyNumber?: number;
         primaryPosition: string;
         secondaryPosition?: string;
         dominantFoot?: any;
@@ -104,6 +105,7 @@ interface AuthContextType {
         address?: string;
         school?: string;
         schoolGrade?: string;
+        jerseyNumber?: number;
         primaryPosition: string;
         secondaryPosition?: string;
         dominantFoot?: any;
@@ -141,6 +143,7 @@ interface AuthContextType {
     address?: string;
     school?: string;
     schoolGrade?: string;
+    jerseyNumber?: number;
     primaryPosition: string;
     secondaryPosition?: string;
     dominantFoot?: any;

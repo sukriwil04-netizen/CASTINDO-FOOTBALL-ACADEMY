@@ -89,6 +89,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
     address: '',
     school: '',
     schoolGrade: '',
+    jerseyNumber: '',
     primaryPosition: '',
     secondaryPosition: '',
     dominantFoot: 'Kanan' as DominantFoot,
@@ -137,6 +138,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       address: '',
       school: '',
       schoolGrade: '',
+      jerseyNumber: '',
       primaryPosition: '',
       secondaryPosition: '',
       dominantFoot: 'Kanan',
@@ -212,6 +214,14 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       setErrorMessage('Lama pengalaman bermain sepak bola wajib dipilih.');
       return false;
     }
+    const rawJersey = String(formData.jerseyNumber || '').trim();
+    if (rawJersey !== '') {
+      const parsed = Number(rawJersey);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 99) {
+        setErrorMessage('Nomor jersey harus berupa angka bulat antara 1 sampai 99.');
+        return false;
+      }
+    }
 
     setErrorMessage(null);
     saveDraft(formData);
@@ -240,10 +250,24 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
     setErrorMessage(null);
 
     try {
+      const rawJersey = String(formData.jerseyNumber || '').trim();
+      const parsedJersey =
+        rawJersey !== '' &&
+        Number.isInteger(Number(rawJersey)) &&
+        Number(rawJersey) >= 1 &&
+        Number(rawJersey) <= 99
+          ? Number(rawJersey)
+          : undefined;
+
+      const payload: Partial<PlayerRegistration> = {
+        ...formData,
+        jerseyNumber: parsedJersey,
+      };
+
       if (formData.id) {
         // Re-submit revision
         const updated = await updateRegistration(formData.id, {
-          ...formData,
+          ...payload,
           status: 'pending', // Re-enter pending verification queue
         });
         safeStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -251,7 +275,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
         setViewMode('success');
       } else {
         // Create new registration
-        const created = await createRegistration(formData);
+        const created = await createRegistration(payload);
         safeStorage.removeItem(DRAFT_STORAGE_KEY);
         setSubmittedResult(created);
         setViewMode('success');
@@ -316,6 +340,7 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
       address: reg.address || '',
       school: reg.school || '',
       schoolGrade: reg.schoolGrade || '',
+      jerseyNumber: typeof reg.jerseyNumber === 'number' ? String(reg.jerseyNumber) : '',
       primaryPosition: reg.primaryPosition || '',
       secondaryPosition: reg.secondaryPosition || '',
       dominantFoot: reg.dominantFoot || 'Kanan',
@@ -618,6 +643,12 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
             <div>
               <span className="text-gray-500">Kaki Dominan:</span>
               <p className="font-semibold text-gray-800">{submittedResult.dominantFoot}</p>
+            </div>
+            <div>
+              <span className="text-gray-500">Nomor Jersey:</span>
+              <p className="font-semibold text-gray-800">
+                {typeof submittedResult.jerseyNumber === 'number' ? `#${submittedResult.jerseyNumber}` : '-'}
+              </p>
             </div>
             <div>
               <span className="text-gray-500">Waktu Kirim:</span>
@@ -1038,6 +1069,24 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   </select>
                 </div>
 
+                {/* Nomor Jersey (Opsional) */}
+                <div>
+                  <label className="block text-xs font-bold text-gray-800 mb-1">
+                    Nomor Jersey / Punggung <span className="text-gray-400 font-normal">(Opsional, 1–99)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="Contoh: 10"
+                    value={formData.jerseyNumber}
+                    onChange={(e) => setFormData({ ...formData, jerseyNumber: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                  />
+                </div>
+
                 {/* Klub / SSB Sebelumnya */}
                 <div>
                   <label className="block text-xs font-bold text-gray-800 mb-1">
@@ -1139,6 +1188,13 @@ export const PlayerRegistrationView: React.FC<{ onBackToApp?: () => void }> = ({
                   <div className="bg-white p-3 rounded-xl border border-gray-200/80">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">Pengalaman Bermain</span>
                     <span className="text-gray-800 font-semibold">{formData.playingExperience}</span>
+                  </div>
+
+                  <div className="bg-white p-3 rounded-xl border border-gray-200/80">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold">Nomor Jersey</span>
+                    <span className="text-[#0F2744] font-bold">
+                      {String(formData.jerseyNumber || '').trim() ? `#${String(formData.jerseyNumber).trim()}` : '-'}
+                    </span>
                   </div>
                 </div>
 

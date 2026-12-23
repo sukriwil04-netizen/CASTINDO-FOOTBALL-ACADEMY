@@ -466,6 +466,12 @@ export const PlayerVerificationView: React.FC<PlayerVerificationViewProps> = ({
                       <span>Lahir: <strong className="text-gray-700">{reg.birthDate}</strong> ({reg.birthYear})</span>
                       <span>•</span>
                       <span>Posisi: <strong className="text-[#1D4E89]">{reg.primaryPosition}</strong> ({reg.dominantFoot})</span>
+                      {typeof reg.jerseyNumber === 'number' && (
+                        <>
+                          <span>•</span>
+                          <span>Jersey: <strong className="text-[#0F2744]">#{reg.jerseyNumber}</strong></span>
+                        </>
+                      )}
                       <span>•</span>
                       <span>Sekolah: <strong className="text-gray-700">{reg.school}</strong></span>
                     </div>

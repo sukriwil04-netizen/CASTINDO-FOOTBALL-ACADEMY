@@ -317,6 +317,7 @@ export interface PlayerRegistration {
   schoolGrade: string;
 
   // Informasi Sepak Bola
+  jerseyNumber?: number; // Nomor punggung / jersey pilihan (opsional, 1-99)
   primaryPosition: string;
   secondaryPosition?: string;
   dominantFoot: DominantFoot;

@@ -159,6 +159,7 @@
         "address": { "type": "string", "maxLength": 300 },
         "school": { "type": "string", "maxLength": 120 },
         "schoolGrade": { "type": "string", "maxLength": 40 },
+        "jerseyNumber": { "type": "number" },
         "primaryPosition": { "type": "string", "maxLength": 80 },
         "secondaryPosition": { "type": "string", "maxLength": 80 },
         "dominantFoot": { "type": "string", "enum": ["Kanan", "Kiri", "Keduanya"] },

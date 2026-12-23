@@ -248,6 +248,7 @@ const REGISTRATION_KEYS = [
   'address',
   'school',
   'schoolGrade',
+  'jerseyNumber',
   'primaryPosition',
   'secondaryPosition',
   'dominantFoot',
@@ -941,6 +942,7 @@ export async function registerParentWithAthleteFirestore(input: {
     address?: string;
     school?: string;
     schoolGrade?: string;
+    jerseyNumber?: number;
     primaryPosition: string;
     secondaryPosition?: string;
     dominantFoot?: any;
@@ -1050,6 +1052,12 @@ export async function registerParentWithAthleteFirestore(input: {
       address: ath.address || '',
       school: ath.school || '',
       schoolGrade: ath.schoolGrade || '',
+      ...(typeof ath.jerseyNumber === 'number' &&
+      Number.isInteger(ath.jerseyNumber) &&
+      ath.jerseyNumber >= 1 &&
+      ath.jerseyNumber <= 99
+        ? { jerseyNumber: ath.jerseyNumber }
+        : {}),
       primaryPosition: ath.primaryPosition,
       secondaryPosition: ath.secondaryPosition || '',
       dominantFoot: ath.dominantFoot || 'Kanan',
@@ -3662,12 +3670,22 @@ export const firestoreDb = {
     const regNumber = data.registrationNumber || `REG-${year}-${suffix}`;
     const birthYear = data.birthDate ? new Date(data.birthDate).getFullYear() || year - 8 : year - 8;
 
+    const parsedJersey =
+      data.jerseyNumber !== undefined &&
+      Number.isFinite(Number(data.jerseyNumber)) &&
+      Number.isInteger(Number(data.jerseyNumber)) &&
+      Number(data.jerseyNumber) >= 1 &&
+      Number(data.jerseyNumber) <= 99
+        ? Number(data.jerseyNumber)
+        : undefined;
+
     const payload = cleanObject(
       {
         ...data,
         id: regId,
         registrationNumber: regNumber,
         birthYear,
+        jerseyNumber: parsedJersey,
         parentId: data.parentId || auth.currentUser?.uid || '',
         status: data.status || 'pending',
         createdAt: serverTimestamp(),
@@ -3687,8 +3705,22 @@ export const firestoreDb = {
   },
 
   async updateRegistration(id: string, updates: Partial<PlayerRegistration>): Promise<PlayerRegistration> {
+    const parsedJerseyUpdate =
+      updates.jerseyNumber !== undefined
+        ? Number.isFinite(Number(updates.jerseyNumber)) &&
+          Number.isInteger(Number(updates.jerseyNumber)) &&
+          Number(updates.jerseyNumber) >= 1 &&
+          Number(updates.jerseyNumber) <= 99
+          ? Number(updates.jerseyNumber)
+          : undefined
+        : undefined;
+
     const cleanUpdates = cleanObject(
-      { ...updates, updatedAt: serverTimestamp() },
+      {
+        ...updates,
+        jerseyNumber: updates.jerseyNumber !== undefined ? parsedJerseyUpdate : undefined,
+        updatedAt: serverTimestamp(),
+      },
       REGISTRATION_KEYS,
       REGISTRATION_LIMITS
     );
@@ -3738,6 +3770,12 @@ export const firestoreDb = {
         school: reg.school,
         schoolGrade: reg.schoolGrade,
         teamId: assignedTeamId,
+        ...(typeof reg.jerseyNumber === 'number' &&
+        Number.isInteger(reg.jerseyNumber) &&
+        reg.jerseyNumber >= 1 &&
+        reg.jerseyNumber <= 99
+          ? { jerseyNumber: reg.jerseyNumber }
+          : {}),
         primaryPosition: reg.primaryPosition,
         secondaryPosition: reg.secondaryPosition,
         dominantFoot: reg.dominantFoot,

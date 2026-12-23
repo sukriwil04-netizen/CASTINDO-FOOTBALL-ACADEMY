@@ -365,6 +365,7 @@ service cloud.firestore {
           'id', 'registrationNumber', 'fullName', 'nickname', 'birthPlace', 'birthDate',
           'birthYear', 'gender', 'photoUrl', 'address', 'school', 'schoolGrade',
           'primaryPosition', 'secondaryPosition', 'dominantFoot', 'playingExperience',
+          'jerseyNumber',
           'previousClub', 'parentId', 'guardianIds', 'guardianName', 'guardianContact', 'guardianRelation',
           'ageGroupCategory', 'additionalNotes', 'status', 'adminNotes', 'reviewerName',
           'reviewedAt', 'assignedTeamId', 'approvedPlayerId', 'createdAt', 'updatedAt'
@@ -381,6 +382,7 @@ service cloud.firestore {
         isOptionalString(data, 'address', 300) &&
         isOptionalString(data, 'school', 120) &&
         isOptionalString(data, 'schoolGrade', 40) &&
+        (!('jerseyNumber' in data) || (data.jerseyNumber is number && data.jerseyNumber >= 1 && data.jerseyNumber <= 99)) &&
         isNonEmptyString(data.primaryPosition, 80) &&
         isOptionalString(data, 'secondaryPosition', 80) &&
         (!('dominantFoot' in data) || data.dominantFoot in ['Kanan', 'Kiri', 'Keduanya']) &&

@@ -56,6 +56,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
     address: '',
     school: '',
     schoolGrade: '',
+    jerseyNumber: '',
     primaryPosition: '',
     secondaryPosition: '',
     dominantFoot: 'Kanan' as 'Kanan' | 'Kiri' | 'Keduanya',
@@ -75,6 +76,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
         address: registration.address || '',
         school: registration.school || '',
         schoolGrade: registration.schoolGrade || '',
+        jerseyNumber: typeof registration.jerseyNumber === 'number' ? String(registration.jerseyNumber) : '',
         primaryPosition: registration.primaryPosition || '',
         secondaryPosition: registration.secondaryPosition || '',
         dominantFoot: registration.dominantFoot || 'Kanan',
@@ -161,9 +163,19 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
   const handleSaveEdit = async () => {
     setIsSubmitting(true);
     setErrorMessage(null);
+    const rawJersey = String(editForm.jerseyNumber || '').trim();
+    if (rawJersey !== '') {
+      const parsed = Number(rawJersey);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 99) {
+        setErrorMessage('Nomor jersey harus berupa angka bulat antara 1 sampai 99.');
+        setIsSubmitting(false);
+        return;
+      }
+    }
     try {
       await updateRegistration(registration.id, {
         ...editForm,
+        jerseyNumber: rawJersey !== '' ? Number(rawJersey) : undefined,
         birthYear: editForm.birthDate ? new Date(editForm.birthDate).getFullYear() : registration.birthYear,
       });
       setActiveAction('none');
@@ -592,6 +604,20 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                     <option value="Keduanya">Keduanya</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Nomor Jersey (1–99)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="Contoh: 10"
+                    value={editForm.jerseyNumber}
+                    onChange={(e) => setEditForm({ ...editForm, jerseyNumber: e.target.value })}
+                    className="w-full px-3 py-1.5 bg-white border rounded-lg text-sm font-bold"
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Alamat Domisili</label>
                   <input
@@ -707,6 +733,13 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                 <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-gray-200/60">
                   <span className="text-gray-500">Kaki Dominan:</span>
                   <span className="font-semibold text-gray-800">{registration.dominantFoot}</span>
+                </div>
+
+                <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-gray-200/60">
+                  <span className="text-gray-500">Nomor Jersey:</span>
+                  <span className="font-bold text-[#0F2744]">
+                    {typeof registration.jerseyNumber === 'number' ? `#${registration.jerseyNumber}` : '-'}
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-gray-200/60">
