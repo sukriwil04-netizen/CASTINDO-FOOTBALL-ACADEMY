@@ -31,10 +31,14 @@ import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import type { PlayerCategory } from '../types/database.ts';
 import {
+  ALL_GROUPS_LABEL,
+  COACH_ASSIGNMENT_OPTIONS,
   PLAYER_CATEGORIES,
   PLAYER_CATEGORY_META,
   countPlayersByCategory,
   formatPlayerCategoryLabel,
+  getPlayerCategoryId,
+  getSessionCategoryDisplayMeta,
   resolveCoachScope,
   resolvePlayerCategory,
 } from '../utils/playerCategories.ts';
@@ -47,6 +51,7 @@ import {
   calculatePlayerAttendanceSummary,
   collectUnifiedCalendarItems,
   getWibNowParts,
+  matchesSessionScope,
 } from '../utils/academyAnalytics.ts';
 import { NavTab } from '../components/navigation/Sidebar.tsx';
 import {
@@ -59,11 +64,13 @@ import {
 interface DashboardViewProps {
   onNavigate: (tab: NavTab) => void;
   onOpenPlayerDetail?: (playerId: string) => void;
+  onNavigateToAttendance?: (sessionId: string) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onOpenPlayerDetail,
+  onNavigateToAttendance,
 }) => {
   const {
     players,
@@ -112,52 +119,80 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const coachScope = resolveCoachScope(currentUser);
   const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
   const coachScopedCategory = !isAdmin && isCoach ? coachScope.category : null;
+  const isCoachScopeLocked = Boolean(coachScopedCategory || coachScopedTeamId);
 
-  const effectiveTeamFilter = coachScopedTeamId || selectedTeamId;
+  const effectiveCategorySelection: 'all' | PlayerCategory =
+    coachScopedCategory || selectedPlayerCategory;
 
-  const visibleTeams = useMemo(() => {
-    if (!coachScopedTeamId) return teams;
-    return teams.filter((t) => t.id === coachScopedTeamId);
-  }, [teams, coachScopedTeamId]);
+  const effectiveScopeFilter = coachScopedCategory
+    ? getPlayerCategoryId(coachScopedCategory)
+    : coachScopedTeamId
+    ? coachScopedTeamId
+    : effectiveCategorySelection !== 'all'
+    ? getPlayerCategoryId(effectiveCategorySelection)
+    : 'all';
+
+  useEffect(() => {
+    if (coachScopedCategory && selectedPlayerCategory !== coachScopedCategory) {
+      setSelectedPlayerCategory(coachScopedCategory);
+      setIndividualPlayerId('all');
+    } else if (!coachScopedCategory && !coachScopedTeamId && selectedTeamId !== 'all') {
+      // Clear any stale legacy team selection for unrestricted coaches/admins
+      setSelectedTeamId('all');
+    }
+  }, [coachScopedCategory, coachScopedTeamId, selectedPlayerCategory, selectedTeamId, setSelectedTeamId]);
 
   const birthYearOptions = useMemo(() => {
-    const years = new Set<number>([2015, 2016, 2017, 2018]);
-    players.forEach((p) => {
+    const years = new Set<number>([2012, 2014, 2015, 2016, 2017, 2018, 2019, 2020]);
+    activePlayers.forEach((p) => {
       if (typeof p.birthYear === 'number' && p.birthYear >= 1990 && p.birthYear <= 2100) {
         years.add(p.birthYear);
       }
     });
     return Array.from(years).sort((a, b) => b - a);
-  }, [players]);
+  }, [activePlayers]);
 
   const categoryBasePlayers = useMemo(() => {
     return activePlayers.filter((p) => {
-      if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+      if (coachScopedTeamId && p.teamId !== coachScopedTeamId) return false;
       if (selectedBirthYear !== 'all' && String(p.birthYear) !== selectedBirthYear) return false;
       return true;
     });
-  }, [activePlayers, selectedTeamId, selectedBirthYear]);
+  }, [activePlayers, coachScopedTeamId, selectedBirthYear]);
 
   const playerCategoryCounts = useMemo(
     () => countPlayersByCategory(categoryBasePlayers),
     [categoryBasePlayers]
   );
 
-  // Filter players based on selected team, category, birth year & individual selection
-  const filteredPlayers = useMemo(() => {
-    return activePlayers.filter((p) => {
-      if (selectedTeamId !== 'all' && p.teamId !== selectedTeamId) return false;
+  // Players matching active group/category and birth year (used to scope individual selector)
+  const scopedRosterPlayers = useMemo(() => {
+    return categoryBasePlayers.filter((p) => {
       if (
-        selectedPlayerCategory !== 'all' &&
-        resolvePlayerCategory(p).category !== selectedPlayerCategory
+        effectiveCategorySelection !== 'all' &&
+        resolvePlayerCategory(p).category !== effectiveCategorySelection
       ) {
         return false;
       }
-      if (selectedBirthYear !== 'all' && String(p.birthYear) !== selectedBirthYear) return false;
-      if (individualPlayerId !== 'all' && p.id !== individualPlayerId) return false;
       return true;
     });
-  }, [activePlayers, selectedTeamId, selectedPlayerCategory, selectedBirthYear, individualPlayerId]);
+  }, [categoryBasePlayers, effectiveCategorySelection]);
+
+  // Ensure selected individual player stays valid when scope/category/birth year changes
+  useEffect(() => {
+    if (
+      individualPlayerId !== 'all' &&
+      !scopedRosterPlayers.some((p) => p.id === individualPlayerId)
+    ) {
+      setIndividualPlayerId('all');
+    }
+  }, [individualPlayerId, scopedRosterPlayers]);
+
+  // Filter players based on active scope, category, birth year & individual selection
+  const filteredPlayers = useMemo(() => {
+    if (individualPlayerId === 'all') return scopedRosterPlayers;
+    return scopedRosterPlayers.filter((p) => p.id === individualPlayerId);
+  }, [scopedRosterPlayers, individualPlayerId]);
 
   const squadPreviewPlayers = useMemo(() => {
     const q = squadSearch.trim().toLowerCase();
@@ -172,7 +207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   }, [filteredPlayers, squadSearch]);
 
-  // Filter sessions based on selected team & date range
+  // Filter sessions based on active category/legacy scope & date range
   const filteredSessions = useMemo(() => {
     const now = Date.now();
     const cutoff =
@@ -183,14 +218,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : null;
 
     return sessions.filter((s) => {
-      if (selectedTeamId !== 'all' && s.teamId !== selectedTeamId) return false;
+      if (!s) return false;
+      if (!matchesSessionScope(s, effectiveScopeFilter, { includeAll: true })) return false;
       if (cutoff && s.date) {
         const ts = new Date(s.date).getTime();
         if (!Number.isNaN(ts) && ts < cutoff) return false;
       }
       return true;
     });
-  }, [sessions, selectedTeamId, selectedDateRange]);
+  }, [sessions, effectiveScopeFilter, selectedDateRange]);
 
   const completedSessions = useMemo(
     () => filteredSessions.filter((s) => s.status === 'completed'),
@@ -205,26 +241,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [filteredSessions]
   );
 
-  // Filter matches based on selected team
+  // Filter matches based on active category/legacy scope
   const filteredMatches = useMemo(() => {
     return (matches || [])
       .filter((m) => {
         if (!m) return false;
-        if (selectedTeamId !== 'all' && m.teamId !== selectedTeamId) return false;
-        return true;
+        if (effectiveScopeFilter === 'all') return true;
+        return !m.teamId || m.teamId === 'all' || m.teamId === effectiveScopeFilter;
       })
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }, [matches, selectedTeamId]);
+  }, [matches, effectiveScopeFilter]);
 
   // Next scheduled training session
   const nextSession = useMemo(() => {
     const scheduled = sessions.filter((s) => {
       if (!s) return false;
-      if (selectedTeamId !== 'all' && s.teamId !== selectedTeamId) return false;
+      if (!matchesSessionScope(s, effectiveScopeFilter, { includeAll: true })) return false;
       return s.status === 'scheduled';
     });
     return scheduled.sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0] || null;
-  }, [sessions, selectedTeamId]);
+  }, [sessions, effectiveScopeFilter]);
 
   // Overall attendance breakdown across filtered players & completed sessions
   const attendanceOverview = useMemo(() => {
@@ -351,9 +387,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     ? formatPlayerCategoryLabel(coachScopedCategory)
     : coachScopedTeamId
     ? teams.find((t) => t.id === coachScopedTeamId)?.name || coachScopedTeamId
-    : selectedTeamId === 'all'
-    ? 'Seluruh Kelompok Tim'
-    : teams.find((t) => t.id === selectedTeamId)?.name || 'Kelompok Tim';
+    : effectiveCategorySelection !== 'all'
+    ? formatPlayerCategoryLabel(effectiveCategorySelection)
+    : 'Seluruh Akademi';
+
+  const activeScopeBannerLabel = coachScopedCategory
+    ? formatPlayerCategoryLabel(coachScopedCategory).toUpperCase()
+    : coachScopedTeamId
+    ? (teams.find((t) => t.id === coachScopedTeamId)?.name || coachScopedTeamId).toUpperCase()
+    : effectiveCategorySelection !== 'all'
+    ? formatPlayerCategoryLabel(effectiveCategorySelection).toUpperCase()
+    : 'SELURUH AKADEMI';
+
+  const handleSquadDropdownChange = (val: string) => {
+    if (isCoachScopeLocked) return;
+    if (val === 'all') {
+      setSelectedPlayerCategory('all');
+      setSelectedTeamId('all');
+    } else {
+      const matched = COACH_ASSIGNMENT_OPTIONS.find((opt) => opt.value === val);
+      if (matched && matched.category !== 'ALL') {
+        setSelectedPlayerCategory(matched.category);
+        setSelectedTeamId('all');
+      }
+    }
+    setIndividualPlayerId('all');
+  };
 
   const isEmptyDatabase = players.length === 0;
   const maxSessionBarAu = Math.max(
@@ -366,11 +425,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return (sessions || [])
       .filter((s) => {
         if (!s || s.date !== wibNow.dateIso) return false;
-        if (effectiveTeamFilter !== 'all' && s.teamId !== effectiveTeamFilter) return false;
-        return true;
+        return matchesSessionScope(s, effectiveScopeFilter, { includeAll: true });
       })
       .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  }, [sessions, wibNow.dateIso, effectiveTeamFilter]);
+  }, [sessions, wibNow.dateIso, effectiveScopeFilter]);
 
   const todayCoachAttendance = useMemo(() => {
     if (!currentUser?.id) return null;
@@ -382,8 +440,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [coachAttendances, currentUser?.id, wibNow.dateIso]);
 
   const monthlySessionProgress = useMemo(
-    () => calculateMonthlySessionProgress(sessions, teams, effectiveTeamFilter, wibNow.monthKey),
-    [sessions, teams, effectiveTeamFilter, wibNow.monthKey]
+    () => calculateMonthlySessionProgress(sessions, teams, effectiveScopeFilter, wibNow.monthKey),
+    [sessions, teams, effectiveScopeFilter, wibNow.monthKey]
   );
 
   const playerMonthAttendance = useMemo(
@@ -392,10 +450,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         sessions,
         attendanceRecords,
         players,
-        effectiveTeamFilter,
+        effectiveScopeFilter,
         wibNow.monthKey
       ),
-    [sessions, attendanceRecords, players, effectiveTeamFilter, wibNow.monthKey]
+    [sessions, attendanceRecords, players, effectiveScopeFilter, wibNow.monthKey]
   );
 
   const playerOverallAttendance = useMemo(
@@ -404,14 +462,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         sessions,
         attendanceRecords,
         players,
-        effectiveTeamFilter
+        effectiveScopeFilter
       ),
-    [sessions, attendanceRecords, players, effectiveTeamFilter]
+    [sessions, attendanceRecords, players, effectiveScopeFilter]
   );
 
   const unifiedCalendarItems = useMemo(
-    () => collectUnifiedCalendarItems(sessions, matches, academyEvents, effectiveTeamFilter),
-    [sessions, matches, academyEvents, effectiveTeamFilter]
+    () => collectUnifiedCalendarItems(sessions, matches, academyEvents, effectiveScopeFilter),
+    [sessions, matches, academyEvents, effectiveScopeFilter]
   );
 
   const calendarItemsByDate = useMemo(() => {
@@ -455,7 +513,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             coachId: currentUser.id,
             coachName: currentUser.name,
             date: wibNow.dateIso,
-            teamId: effectiveTeamFilter,
+            teamId: effectiveScopeFilter,
             sessionId: firstTodaySession?.id || '',
             location: firstTodaySession?.location || 'Lapangan Utama Castindo',
             status: 'present',
@@ -511,18 +569,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             <select
-              value={coachScopedTeamId || selectedTeamId}
-              onChange={(e) => setSelectedTeamId(e.target.value)}
-              disabled={Boolean(coachScopedTeamId)}
-              aria-label="Filter kelompok tim"
+              value={effectiveScopeFilter}
+              onChange={(e) => handleSquadDropdownChange(e.target.value)}
+              disabled={isCoachScopeLocked}
+              aria-label="Filter kelompok pembinaan"
               className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer disabled:opacity-80"
             >
-              {!coachScopedTeamId && <option value="all">Semua Kelompok Tim</option>}
-              {visibleTeams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              {coachScopedTeamId ? (
+                <option value={coachScopedTeamId}>
+                  {teams.find((t) => t.id === coachScopedTeamId)?.name || coachScopedTeamId} (Tim Lama)
                 </option>
-              ))}
+              ) : coachScopedCategory ? (
+                <option value={getPlayerCategoryId(coachScopedCategory)}>
+                  {formatPlayerCategoryLabel(coachScopedCategory)}
+                </option>
+              ) : (
+                COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.value === 'all' ? ALL_GROUPS_LABEL : opt.label}
+                  </option>
+                ))
+              )}
             </select>
 
             <select
@@ -540,17 +607,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </select>
 
             <select
-              value={selectedPlayerCategory}
-              onChange={(e) =>
-                setSelectedPlayerCategory(e.target.value as 'all' | PlayerCategory)
-              }
+              value={effectiveCategorySelection}
+              onChange={(e) => {
+                if (coachScopedCategory) return;
+                setSelectedPlayerCategory(e.target.value as 'all' | PlayerCategory);
+                setIndividualPlayerId('all');
+              }}
+              disabled={Boolean(coachScopedCategory)}
               aria-label="Filter kategori kelompok pemain"
-              className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer disabled:opacity-80"
             >
-              <option value="all">Semua Kategori</option>
-              {PLAYER_CATEGORIES.map((cat) => (
+              {!coachScopedCategory && <option value="all">Semua Kategori</option>}
+              {(coachScopedCategory ? [coachScopedCategory] : PLAYER_CATEGORIES).map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                  {formatPlayerCategoryLabel(cat)}
                 </option>
               ))}
             </select>
@@ -562,7 +632,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="px-3 py-1.5 text-xs font-medium bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer max-w-full sm:max-w-56"
             >
               <option value="all">Semua Pemain Individual</option>
-              {activePlayers.map((p) => (
+              {scopedRosterPlayers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.fullName} ({p.id})
                 </option>
@@ -599,7 +669,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#1D4E89]">
-                Castindo Coach Portal · {activeTeamName}
+                CASTINDO COACH PORTAL · {activeScopeBannerLabel}
               </p>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2744] tracking-tight">
                 {wibNow.greeting}, {currentUser?.name || 'Pelatih'}
@@ -812,6 +882,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {todaySessions.map((ses) => {
                 const teamObj = teams.find((t) => t.id === ses.teamId);
+                const sessionCatMeta = getSessionCategoryDisplayMeta(ses, teamObj?.name);
                 const statusLabel =
                   ses.status === 'completed'
                     ? 'Selesai'
@@ -832,7 +903,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs text-[#475D78]">
                         <span className="font-semibold text-[#1D4E89]">
-                          {teamObj?.name || 'Seluruh Akademi'}
+                          {sessionCatMeta.label}
                         </span>
                         <span className={`font-bold ${statusColor}`}>{statusLabel}</span>
                       </div>
@@ -856,7 +927,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onNavigate('attendance')}
+                        onClick={() =>
+                          onNavigateToAttendance
+                            ? onNavigateToAttendance(ses.id)
+                            : onNavigate('attendance')
+                        }
                         className="text-xs font-bold text-[#1D4E89] hover:text-[#0F2744] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Isi Presensi →
@@ -1084,7 +1159,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           subtitle="Distribusi atlet aktif berdasarkan jenjang pembinaan. Klik kartu kategori untuk memfilter dashboard."
           action={
             <div className="flex items-center gap-3">
-              {selectedPlayerCategory !== 'all' && (
+              {selectedPlayerCategory !== 'all' && !coachScopedCategory && (
                 <button
                   type="button"
                   onClick={() => setSelectedPlayerCategory('all')}
@@ -1109,19 +1184,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {PLAYER_CATEGORIES.map((cat) => {
             const meta = PLAYER_CATEGORY_META[cat];
             const count = playerCategoryCounts[cat];
-            const isActive = selectedPlayerCategory === cat;
+            const isActive = effectiveCategorySelection === cat;
+            const isDisabledCard = Boolean(coachScopedCategory && coachScopedCategory !== cat);
             return (
               <button
                 key={cat}
                 type="button"
-                onClick={() =>
-                  setSelectedPlayerCategory((prev) => (prev === cat ? 'all' : cat))
-                }
+                disabled={isDisabledCard}
+                onClick={() => {
+                  if (coachScopedCategory) return;
+                  setSelectedPlayerCategory((prev) => (prev === cat ? 'all' : cat));
+                  setIndividualPlayerId('all');
+                }}
                 aria-pressed={isActive}
-                className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 text-left transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#0F2744] border-[#0F2744] text-white shadow-sm'
-                    : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744]'
+                className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 text-left transition-all ${
+                  isDisabledCard
+                    ? 'bg-[#F5F7FA] border-[#DCE4EE] text-[#627D98] opacity-55 cursor-not-allowed'
+                    : isActive
+                    ? 'bg-[#0F2744] border-[#0F2744] text-white shadow-sm cursor-pointer'
+                    : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744] cursor-pointer'
                 }`}
               >
                 <div
@@ -1145,7 +1226,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         isActive ? 'text-[#DCE8F8]' : 'text-[#475D78]'
                       }`}
                     >
-                      Kelahiran {meta.birthYearLabel}
+                      {meta.birthYearLabel}
                     </div>
                   </div>
                   <div
@@ -1212,8 +1293,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {squadPreviewPlayers.slice(0, 8).map((p) => {
-                const playerTeam = teams.find((t) => t.id === p.teamId);
-                const teamLabel = playerTeam?.name ? playerTeam.name.replace('Castindo ', '') : p.teamId;
                 const resolvedCat = resolvePlayerCategory(p);
                 return (
                   <button
@@ -1257,7 +1336,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         >
                           {resolvedCat.meta.label}
                         </span>
-                        <span className="truncate text-[#1D4E89] font-semibold flex-1 text-right">{teamLabel}</span>
+                        <span className="truncate text-[#1D4E89] font-semibold flex-1 text-right">
+                          {resolvedCat.meta.birthYearLabel}
+                        </span>
                         <span className="font-mono shrink-0">{p.birthYear}</span>
                       </div>
                     </div>
@@ -1286,17 +1367,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="py-8 px-4 text-center rounded-2xl bg-[#F5F7FA] border border-dashed border-[#DCE4EE] space-y-2.5">
             <p className="text-xs font-semibold text-[#0F2744]">
               {activePlayers.length === 0
-                ? 'Belum ada pemain aktif yang terdaftar pada cakupan tim ini.'
+                ? 'Belum ada pemain aktif yang terdaftar pada cakupan kelompok ini.'
                 : 'Tidak ada pemain yang cocok dengan pencarian atau filter skuad saat ini.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {(squadSearch || selectedTeamId !== 'all' || selectedPlayerCategory !== 'all' || selectedBirthYear !== 'all' || individualPlayerId !== 'all') && (
+              {(squadSearch || (!coachScopedCategory && selectedPlayerCategory !== 'all') || selectedBirthYear !== 'all' || individualPlayerId !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSquadSearch('');
                     if (!coachScopedTeamId) setSelectedTeamId('all');
-                    setSelectedPlayerCategory('all');
+                    if (!coachScopedCategory) setSelectedPlayerCategory('all');
                     setSelectedBirthYear('all');
                     setIndividualPlayerId('all');
                   }}

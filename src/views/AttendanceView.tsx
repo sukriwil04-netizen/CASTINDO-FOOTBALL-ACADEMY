@@ -46,6 +46,7 @@ import {
   calculateCoachAttendanceSummary,
   calculatePlayerAttendanceSummary,
   getWibNowParts,
+  matchesSessionScope,
 } from '../utils/academyAnalytics.ts';
 import {
   POSITION_GROUP_META,
@@ -58,9 +59,12 @@ import {
   resolvePlayerBirthYear,
 } from '../utils/playerPositionGroups.ts';
 import {
+  ALL_GROUPS_LABEL,
   PLAYER_CATEGORIES,
   PLAYER_CATEGORY_META,
+  formatPlayerCategoryLabel,
   getExplicitPlayerCategory,
+  getPlayerCategoryId,
   getPlayersForTrainingSession,
   getSessionCategoryDisplayMeta,
   resolveAttendanceRecordCategory,
@@ -88,6 +92,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   const coachScope = resolveCoachScope(currentUser);
   const canAccessAllTeams = isAdmin || !coachScope.isScoped;
   const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
+  const coachScopedCategory = !isAdmin && isCoach ? coachScope.category : null;
 
   const {
     sessions,
@@ -96,7 +101,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     coachAttendances,
     coachProfiles,
     teams,
-    selectedTeamId,
     saveAttendanceBatch,
     saveCoachAttendance,
     deleteCoachAttendance,
@@ -120,12 +124,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     [sessions]
   );
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string>(() => {
+  const pickDefaultSessionId = () => {
     if (initialSessionId && sessions.some((s) => s.id === initialSessionId)) {
       return initialSessionId;
     }
+    const todayIso = getWibNowParts().dateIso;
+    const todaySes = availableSessions.find(
+      (s) => s.date === todayIso && s.status !== 'cancelled'
+    );
+    if (todaySes) return todaySes.id;
     return availableSessions[0]?.id || '';
-  });
+  };
+
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(() => pickDefaultSessionId());
 
   useEffect(() => {
     if (initialSessionId && sessions.some((s) => s.id === initialSessionId)) {
@@ -138,11 +149,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   useEffect(() => {
     if (availableSessions.length > 0) {
       if (!selectedSessionId || !availableSessions.some((s) => s.id === selectedSessionId)) {
-        if (initialSessionId && availableSessions.some((s) => s.id === initialSessionId)) {
-          setSelectedSessionId(initialSessionId);
-        } else {
-          setSelectedSessionId(availableSessions[0].id);
-        }
+        const nextId = pickDefaultSessionId();
+        if (nextId) setSelectedSessionId(nextId);
       }
     }
   }, [availableSessions, initialSessionId, selectedSessionId]);
@@ -614,17 +622,27 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   // Player Monthly & Daily Recap Filters (strictly player records)
   const [playerRecapMonth, setPlayerRecapMonth] = useState<string>(() => getWibNowParts().monthKey);
   const [playerRecapDate, setPlayerRecapDate] = useState<string>('');
-  const [playerRecapCategory, setPlayerRecapCategory] = useState<'all' | PlayerCategory>('all');
-  const [playerRecapTeamId, setPlayerRecapTeamId] = useState<string>(
-    coachScopedTeamId || selectedTeamId || 'all'
+  const [playerRecapCategory, setPlayerRecapCategory] = useState<'all' | PlayerCategory>(
+    coachScopedCategory || 'all'
   );
+
+  useEffect(() => {
+    if (coachScopedCategory && playerRecapCategory !== coachScopedCategory) {
+      setPlayerRecapCategory(coachScopedCategory);
+    }
+  }, [coachScopedCategory, playerRecapCategory]);
+
+  const effectiveRecapCategory: 'all' | PlayerCategory =
+    coachScopedCategory || playerRecapCategory;
 
   const visibleTeams = useMemo(
     () => teams.filter((t) => t.active !== false && (!coachScopedTeamId || t.id === coachScopedTeamId)),
     [teams, coachScopedTeamId]
   );
 
-  const playerRecapScopeTeamId = coachScopedTeamId || playerRecapTeamId;
+  const playerRecapScopeTeamId = coachScopedCategory
+    ? getPlayerCategoryId(coachScopedCategory)
+    : coachScopedTeamId || (effectiveRecapCategory !== 'all' ? getPlayerCategoryId(effectiveRecapCategory) : 'all');
 
   const scopedRecapSessions = useMemo(() => {
     return sessions
@@ -632,21 +650,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
         if (!s || s.status === 'cancelled') return false;
         if (playerRecapMonth && !(s.date || '').startsWith(playerRecapMonth)) return false;
         if (playerRecapDate && s.date !== playerRecapDate) return false;
-        if (
-          playerRecapScopeTeamId !== 'all' &&
-          s.teamId !== 'all' &&
-          s.teamId !== playerRecapScopeTeamId
-        ) {
+        if (coachScopedTeamId && s.teamId !== 'all' && s.teamId !== coachScopedTeamId) {
           return false;
         }
-        if (playerRecapCategory !== 'all') {
+        if (effectiveRecapCategory !== 'all') {
           const resolved = resolveSessionCategory(s);
-          if (resolved && resolved.category !== 'ALL' && resolved.category !== playerRecapCategory) {
+          if (resolved && resolved.category !== 'ALL' && resolved.category !== effectiveRecapCategory) {
             // Also include session if it actually holds attendance snapshots for that category
             const hasMatchingAtt = attendanceRecords.some((a) => {
               if (a.sessionId !== s.id) return false;
               const p = activePlayers.find((pl) => pl.id === a.playerId);
-              return resolveAttendanceRecordCategory(a, p) === playerRecapCategory;
+              return resolveAttendanceRecordCategory(a, p) === effectiveRecapCategory;
             });
             if (!hasMatchingAtt) return false;
           }
@@ -660,8 +674,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     activePlayers,
     playerRecapMonth,
     playerRecapDate,
-    playerRecapScopeTeamId,
-    playerRecapCategory,
+    coachScopedTeamId,
+    effectiveRecapCategory,
   ]);
 
   const recapByCategory = useMemo(() => {
@@ -673,9 +687,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
             s.status !== 'cancelled' &&
             (!playerRecapMonth || (s.date || '').startsWith(playerRecapMonth)) &&
             (!playerRecapDate || s.date === playerRecapDate) &&
-            (playerRecapScopeTeamId === 'all' ||
-              s.teamId === 'all' ||
-              s.teamId === playerRecapScopeTeamId)
+            matchesSessionScope(s, coachScopedTeamId || 'all', { includeAll: true })
         )
         .map((s) => s.id)
     );
@@ -706,7 +718,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     });
 
     return stats;
-  }, [sessions, attendanceRecords, activePlayers, playerRecapMonth, playerRecapDate, playerRecapScopeTeamId]);
+  }, [sessions, attendanceRecords, activePlayers, playerRecapMonth, playerRecapDate, coachScopedTeamId]);
 
   const playerRecapSummary = useMemo(() => {
     const playersById = new Map(activePlayers.map((p) => [p.id, p]));
@@ -720,10 +732,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     attendanceRecords.forEach((rec) => {
       if (!rec || !sessionIds.has(rec.sessionId)) return;
       const p = playersById.get(rec.playerId);
-      if (playerRecapScopeTeamId !== 'all' && p && p.teamId !== playerRecapScopeTeamId) return;
-      if (playerRecapCategory !== 'all') {
+      if (coachScopedTeamId && p && p.teamId !== coachScopedTeamId) return;
+      if (effectiveRecapCategory !== 'all') {
         const recCat = resolveAttendanceRecordCategory(rec, p);
-        if (recCat !== playerRecapCategory) return;
+        if (recCat !== effectiveRecapCategory) return;
       }
       if (rec.status === 'present') present++;
       else if (rec.status === 'late') late++;
@@ -736,7 +748,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     const attendanceRate =
       totalRecords > 0 ? Math.round(((present + late) / totalRecords) * 100) : 0;
     return { present, late, excused, sick, absent, totalRecords, attendanceRate };
-  }, [scopedRecapSessions, attendanceRecords, activePlayers, playerRecapScopeTeamId, playerRecapCategory]);
+  }, [scopedRecapSessions, attendanceRecords, activePlayers, coachScopedTeamId, effectiveRecapCategory]);
 
   const playerMonthlyRecapRows = useMemo(() => {
     const baseRows = buildMonthlyPlayerRecap(
@@ -744,7 +756,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
       attendanceRecords,
       activePlayers,
       playerRecapMonth,
-      playerRecapScopeTeamId
+      coachScopedTeamId || playerRecapScopeTeamId
     );
     const sessionIds = new Set(scopedRecapSessions.map((s) => s.id));
 
@@ -1960,15 +1972,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                           </button>
                         </div>
                       ) : (
-                        <div>
-                          <p className="font-bold text-[#0F2744] mb-1">
-                            Belum ada atlet aktif terdaftar pada sesi tim ini.
+                        <div className="space-y-1.5">
+                          <p className="font-bold text-[#0F2744]">
+                            {coachScopedCategory
+                              ? `Belum ada atlet aktif yang ditetapkan pada kategori ${formatPlayerCategoryLabel(coachScopedCategory)}.`
+                              : 'Belum ada atlet aktif terdaftar pada kategori sesi ini.'}
+                          </p>
+                          <p className="text-[11px] text-[#475D78]">
+                            {coachScopedCategory
+                              ? 'Pastikan profil pemain sudah memiliki kategori pembinaan yang sesuai di menu Database Pemain.'
+                              : 'Tetapkan kategori pemain di menu Database Pemain agar daftar hadir muncul otomatis.'}
                           </p>
                           {canAccessAllTeams && (
                             <button
                               type="button"
                               onClick={() => setShowAllPlayers(true)}
-                              className="text-xs text-[#1D4E89] hover:underline cursor-pointer"
+                              className="text-xs text-[#1D4E89] hover:underline cursor-pointer font-semibold"
                             >
                               Tampilkan Seluruh Skuad Akademi
                             </button>
@@ -2069,42 +2088,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-[#475D78] mb-1">
-                    Kategori Kelompok Pemain
+                    Kategori Kelompok Pembinaan
                   </label>
                   <select
                     aria-label="Filter kategori kelompok rekap"
-                    value={playerRecapCategory}
-                    onChange={(e) =>
-                      setPlayerRecapCategory(e.target.value as 'all' | PlayerCategory)
-                    }
-                    className="px-3 py-1.5 bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl font-bold text-[#0F2744]"
+                    value={effectiveRecapCategory}
+                    onChange={(e) => {
+                      if (coachScopedCategory) return;
+                      setPlayerRecapCategory(e.target.value as 'all' | PlayerCategory);
+                    }}
+                    disabled={Boolean(coachScopedCategory)}
+                    className="px-3 py-1.5 bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl font-bold text-[#0F2744] disabled:opacity-80"
                   >
-                    <option value="all">Semua Kategori</option>
-                    {PLAYER_CATEGORIES.map((cat) => (
+                    {!coachScopedCategory && <option value="all">{ALL_GROUPS_LABEL}</option>}
+                    {(coachScopedCategory ? [coachScopedCategory] : PLAYER_CATEGORIES).map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                        {formatPlayerCategoryLabel(cat)}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#475D78] mb-1">
-                    Kelompok Usia / Tim
-                  </label>
-                  <select
-                    value={coachScopedTeamId || playerRecapTeamId}
-                    onChange={(e) => setPlayerRecapTeamId(e.target.value)}
-                    disabled={Boolean(coachScopedTeamId)}
-                    className="px-3 py-1.5 bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl font-semibold text-[#0F2744]"
-                  >
-                    {!coachScopedTeamId && <option value="all">Semua Kelompok Tim</option>}
-                    {visibleTeams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {coachScopedTeamId && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#475D78] mb-1">
+                      Cakupan Tim Lama
+                    </label>
+                    <select
+                      value={coachScopedTeamId}
+                      disabled
+                      className="px-3 py-1.5 bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl font-semibold text-[#0F2744] opacity-80"
+                    >
+                      {visibleTeams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (Tim Lama)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* 4-Category Attendance Recap Strip */}
@@ -2112,19 +2133,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 {PLAYER_CATEGORIES.map((cat) => {
                   const meta = PLAYER_CATEGORY_META[cat];
                   const stat = recapByCategory[cat];
-                  const isActive = playerRecapCategory === cat;
+                  const isActive = effectiveRecapCategory === cat;
+                  const isDisabledCat = Boolean(coachScopedCategory && coachScopedCategory !== cat);
                   return (
                     <button
                       key={cat}
                       type="button"
-                      onClick={() =>
-                        setPlayerRecapCategory((prev) => (prev === cat ? 'all' : cat))
-                      }
+                      disabled={isDisabledCat}
+                      onClick={() => {
+                        if (coachScopedCategory) return;
+                        setPlayerRecapCategory((prev) => (prev === cat ? 'all' : cat));
+                      }}
                       aria-pressed={isActive}
-                      className={`relative overflow-hidden rounded-2xl border p-4 text-left transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-[#0F2744] border-[#0F2744] text-white'
-                          : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744]'
+                      className={`relative overflow-hidden rounded-2xl border p-4 text-left transition-all ${
+                        isDisabledCat
+                          ? 'bg-[#F5F7FA] border-[#DCE4EE] text-[#627D98] opacity-55 cursor-not-allowed'
+                          : isActive
+                          ? 'bg-[#0F2744] border-[#0F2744] text-white cursor-pointer'
+                          : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744] cursor-pointer'
                       }`}
                     >
                       <div

@@ -947,48 +947,51 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return all.filter((s) => s && (s.teamId === 'all' || s.teamId === coachTeamScope));
   }, [database?.trainingSessions, coachCategoryScope, coachTeamScope]);
 
+  const isCoachDataScoped = Boolean(coachTeamScope || coachCategoryScope);
+  const coachScopeKey = coachScope.categoryId || coachTeamScope;
+
   const attendanceRecords = useMemo(() => {
     const all = database?.attendanceRecords || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
-  }, [database?.attendanceRecords, coachTeamScope, scopedPlayerIds]);
+  }, [database?.attendanceRecords, isCoachDataScoped, scopedPlayerIds]);
 
   const trainingLoads = useMemo(() => {
     const all = database?.trainingLoadRecords || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
-  }, [database?.trainingLoadRecords, coachTeamScope, scopedPlayerIds]);
+  }, [database?.trainingLoadRecords, isCoachDataScoped, scopedPlayerIds]);
 
   const evaluations = useMemo(() => {
     const all = database?.evaluations || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((e) => e && scopedPlayerIds.has(e.playerId));
-  }, [database?.evaluations, coachTeamScope, scopedPlayerIds]);
+  }, [database?.evaluations, isCoachDataScoped, scopedPlayerIds]);
 
   const motorTests = useMemo(() => database?.motorTests || [], [database?.motorTests]);
   const motorTestResults = useMemo(() => {
     const all = database?.motorTestResults || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((m) => m && scopedPlayerIds.has(m.playerId));
-  }, [database?.motorTestResults, coachTeamScope, scopedPlayerIds]);
+  }, [database?.motorTestResults, isCoachDataScoped, scopedPlayerIds]);
 
   const ltadGoals = useMemo(() => {
     const all = database?.ltadGoals || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((g) => g && scopedPlayerIds.has(g.playerId));
-  }, [database?.ltadGoals, coachTeamScope, scopedPlayerIds]);
+  }, [database?.ltadGoals, isCoachDataScoped, scopedPlayerIds]);
 
   const promotionReviews = useMemo(() => {
     const all = database?.promotionReviews || [];
-    if (!coachTeamScope) return all;
+    if (!isCoachDataScoped) return all;
     return all.filter((r) => r && scopedPlayerIds.has(r.playerId));
-  }, [database?.promotionReviews, coachTeamScope, scopedPlayerIds]);
+  }, [database?.promotionReviews, isCoachDataScoped, scopedPlayerIds]);
 
   const matches = useMemo(() => {
     const all = database?.matches || [];
-    if (!coachTeamScope) return all;
-    return all.filter((m) => m && m.teamId === coachTeamScope);
-  }, [database?.matches, coachTeamScope]);
+    if (!coachScopeKey) return all;
+    return all.filter((m) => m && (m.teamId === 'all' || m.teamId === coachScopeKey));
+  }, [database?.matches, coachScopeKey]);
 
   const coachAttendances = useMemo(() => {
     return database?.coachAttendances || [];
@@ -1000,9 +1003,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const academyEvents = useMemo(() => {
     const all = database?.academyEvents || [];
-    if (!coachTeamScope) return all;
-    return all.filter((e) => e && (e.teamId === 'all' || e.teamId === coachTeamScope));
-  }, [database?.academyEvents, coachTeamScope]);
+    if (!coachScopeKey) return all;
+    return all.filter((e) => e && (e.teamId === 'all' || e.teamId === coachScopeKey));
+  }, [database?.academyEvents, coachScopeKey]);
 
   const coachProfiles = useMemo(() => {
     return database?.coachProfiles || [];
@@ -1010,9 +1013,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const coachBoards = useMemo(() => {
     const all = database?.coachBoards || [];
-    if (!coachTeamScope) return all;
-    return all.filter((b) => b && (b.teamId === 'all' || b.teamId === coachTeamScope));
-  }, [database?.coachBoards, coachTeamScope]);
+    if (!coachScopeKey) return all;
+    return all.filter((b) => b && (b.teamId === 'all' || b.teamId === coachScopeKey));
+  }, [database?.coachBoards, coachScopeKey]);
 
   const coachLogbooks = useMemo(() => {
     const all = database?.coachLogbooks || [];

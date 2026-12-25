@@ -4,9 +4,74 @@ import {
   CoachAttendanceRecord,
   MatchRecord,
   Player,
+  PlayerCategory,
   Team,
   TrainingSession,
 } from '../types/database.ts';
+import {
+  getCategoryFromId,
+  getExplicitPlayerCategory,
+  getPlayerCategoryId,
+  isValidPlayerCategory,
+  resolveSessionCategory,
+} from './playerCategories.ts';
+
+function resolveScopeCategory(scope?: string | null): PlayerCategory | null {
+  const trimmed = (scope || '').trim();
+  if (!trimmed || trimmed === 'all' || trimmed === 'ALL') return null;
+  const fromId = getCategoryFromId(trimmed);
+  if (fromId && fromId !== 'ALL') return fromId;
+  if (isValidPlayerCategory(trimmed)) return trimmed;
+  return null;
+}
+
+export function isAcademyWideScope(scope?: string | null): boolean {
+  const trimmed = (scope || '').trim();
+  return !trimmed || trimmed === 'all' || trimmed === 'ALL';
+}
+
+export function matchesSessionScope(
+  session: Pick<TrainingSession, 'teamId' | 'playerCategory' | 'playerCategoryId'>,
+  scope: string,
+  options?: { includeAll?: boolean }
+): boolean {
+  if (isAcademyWideScope(scope)) return true;
+  const includeAll = options?.includeAll !== false;
+  const scopeCategory = resolveScopeCategory(scope);
+  if (scopeCategory) {
+    const resolved = resolveSessionCategory(session);
+    if (resolved) {
+      if (resolved.category === 'ALL') return includeAll;
+      return resolved.category === scopeCategory;
+    }
+    if (includeAll && session.teamId === 'all') return true;
+    return session.teamId === getPlayerCategoryId(scopeCategory) || session.teamId === scopeCategory;
+  }
+  return (includeAll && session.teamId === 'all') || session.teamId === scope;
+}
+
+export function matchesPlayerScope(
+  player: Pick<Player, 'teamId' | 'playerCategory'>,
+  scope: string
+): boolean {
+  if (isAcademyWideScope(scope)) return true;
+  const scopeCategory = resolveScopeCategory(scope);
+  if (scopeCategory) {
+    return getExplicitPlayerCategory(player) === scopeCategory;
+  }
+  return player.teamId === scope;
+}
+
+function matchesTeamOrCategoryItemScope(teamId: string | undefined, scope: string): boolean {
+  if (isAcademyWideScope(scope)) return true;
+  const safeTeamId = (teamId || '').trim();
+  if (!safeTeamId || safeTeamId === 'all' || safeTeamId === 'ALL') return true;
+  const scopeCategory = resolveScopeCategory(scope);
+  if (scopeCategory) {
+    return safeTeamId === getPlayerCategoryId(scopeCategory) || safeTeamId === scopeCategory;
+  }
+  return safeTeamId === scope;
+}
 
 export interface WibDateTimeParts {
   dateIso: string; // YYYY-MM-DD
@@ -100,20 +165,23 @@ export function calculateMonthlySessionProgress(
   selectedTeamId: string,
   monthKey: string
 ) {
-  const scopedTeams = (teams || []).filter(
-    (t) => t.active !== false && (selectedTeamId === 'all' || t.id === selectedTeamId)
-  );
-  const monthlyTarget =
-    scopedTeams.length > 0
-      ? scopedTeams.reduce((sum, t) => sum + (Number(t.weeklySessionsCount) || 3) * 4, 0)
-      : 12;
+  const scopeCategory = resolveScopeCategory(selectedTeamId);
+  const scopedTeams = scopeCategory
+    ? []
+    : (teams || []).filter(
+        (t) => t.active !== false && (isAcademyWideScope(selectedTeamId) || t.id === selectedTeamId)
+      );
+  const monthlyTarget = scopeCategory
+    ? 12
+    : scopedTeams.length > 0
+    ? scopedTeams.reduce((sum, t) => sum + (Number(t.weeklySessionsCount) || 3) * 4, 0)
+    : 12;
 
   const monthSessions = (sessions || []).filter((s) => {
     const iso = normalizeDateIso(s?.date);
     if (!s || !iso) return false;
     if (!iso.startsWith(monthKey)) return false;
-    if (selectedTeamId !== 'all' && s.teamId !== 'all' && s.teamId !== selectedTeamId) return false;
-    return true;
+    return matchesSessionScope(s, selectedTeamId, { includeAll: true });
   });
 
   const completedCount = monthSessions.filter((s) => s.status === 'completed').length;
@@ -139,9 +207,10 @@ export function calculatePlayerAttendanceSummary(
   selectedTeamId: string,
   monthKey?: string
 ) {
+  const scopeCategory = resolveScopeCategory(selectedTeamId);
   const playerIds = new Set(
     (players || [])
-      .filter((p) => p && p.status === 'active' && (selectedTeamId === 'all' || p.teamId === selectedTeamId))
+      .filter((p) => p && p.status === 'active' && matchesPlayerScope(p, selectedTeamId))
       .map((p) => p.id)
   );
 
@@ -149,7 +218,9 @@ export function calculatePlayerAttendanceSummary(
     (sessions || [])
       .filter((s) => {
         if (!s || s.status === 'cancelled') return false;
-        if (selectedTeamId !== 'all' && s.teamId !== selectedTeamId) return false;
+        if (!matchesSessionScope(s, selectedTeamId, { includeAll: Boolean(scopeCategory) })) {
+          return false;
+        }
         if (monthKey && !(s.date || '').startsWith(monthKey)) return false;
         return true;
       })
@@ -253,7 +324,7 @@ export function collectUnifiedCalendarItems(
   (sessions || []).forEach((s) => {
     const iso = normalizeDateIso(s?.date);
     if (!s || !iso) return;
-    if (teamFilter !== 'all' && s.teamId !== 'all' && s.teamId !== teamFilter) return;
+    if (!matchesSessionScope(s, teamFilter, { includeAll: true })) return;
     items.push({
       id: s.id,
       kind: 'training',
@@ -270,7 +341,7 @@ export function collectUnifiedCalendarItems(
   (matches || []).forEach((m) => {
     const iso = normalizeDateIso(m?.date);
     if (!m || !iso) return;
-    if (teamFilter !== 'all' && m.teamId !== 'all' && m.teamId !== teamFilter) return;
+    if (!matchesTeamOrCategoryItemScope(m.teamId, teamFilter)) return;
     items.push({
       id: m.id,
       kind: 'match',
@@ -287,7 +358,7 @@ export function collectUnifiedCalendarItems(
   (academyEvents || []).forEach((ev) => {
     const iso = normalizeDateIso(ev?.date);
     if (!ev || !iso) return;
-    if (teamFilter !== 'all' && ev.teamId !== 'all' && ev.teamId !== teamFilter) return;
+    if (!matchesTeamOrCategoryItemScope(ev.teamId, teamFilter)) return;
     items.push({
       id: ev.id,
       kind: 'event',
@@ -370,7 +441,7 @@ export function buildMonthlyPlayerRecap(
   teamIdFilter: string
 ) {
   const scopedPlayers = (players || []).filter(
-    (p) => p && p.status === 'active' && (teamIdFilter === 'all' || p.teamId === teamIdFilter)
+    (p) => p && p.status === 'active' && matchesPlayerScope(p, teamIdFilter)
   );
   const monthSessionIds = new Set(
     (sessions || [])
@@ -379,7 +450,7 @@ export function buildMonthlyPlayerRecap(
           s &&
           s.status !== 'cancelled' &&
           normalizeDateIso(s.date).startsWith(monthKey) &&
-          (teamIdFilter === 'all' || s.teamId === 'all' || s.teamId === teamIdFilter)
+          matchesSessionScope(s, teamIdFilter, { includeAll: true })
       )
       .map((s) => s.id)
   );

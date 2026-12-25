@@ -380,6 +380,7 @@ function MainLayout({
               <DashboardView
                 onNavigate={(tab) => setCurrentTab(tab)}
                 onOpenPlayerDetail={handleOpenPlayerDetail}
+                onNavigateToAttendance={handleNavigateToAttendance}
               />
             )}
 

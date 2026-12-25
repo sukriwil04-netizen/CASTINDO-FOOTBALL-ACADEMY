@@ -590,7 +590,7 @@ test('10. Jadwal latihan tersinkronisasi otomatis ke Kalender Akademi di Portal 
   // WIB defaults & academy-wide option in SessionFormModal
   assert.ok(sessionModalText.includes('getWibNowParts().dateIso'));
   assert.equal(sessionModalText.includes("new Date().toISOString().split('T')[0]"), false);
-  assert.ok(sessionModalText.includes('<option value="all">Semua Kelompok Tim (Seluruh Akademi)</option>'));
+  assert.ok(sessionModalText.includes('<option value="ALL">Semua Kelompok (Seluruh Akademi)</option>'));
   assert.ok(sessionModalText.includes("setStatus('scheduled')"));
 
   // Real-time sync + teamId == 'all' read support for coaches and parents

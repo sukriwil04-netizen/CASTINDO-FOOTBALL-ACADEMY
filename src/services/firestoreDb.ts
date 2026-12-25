@@ -1280,7 +1280,7 @@ export function subscribeToFirestoreDatabase(
   attachCollection<MatchRecord>(
     'matches',
     isTeamScopedCoach
-      ? query(collection(db, 'matches'), where('teamId', '==', coachTeamId))
+      ? query(collection(db, 'matches'), where('teamId', 'in', [coachTeamId, 'all']))
       : collection(db, 'matches'),
     (items) => {
       currentState.matches = items;

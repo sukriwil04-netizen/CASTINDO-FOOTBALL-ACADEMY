@@ -80,7 +80,10 @@ service cloud.firestore {
     }
 
     function staffAssignedValue() {
-      return !('assignedTeamId' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data)
+      return !('assignedTeamId' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == null ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == '' ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == 'ALL'
         ? 'all'
         : get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId;
     }
@@ -1459,8 +1462,8 @@ service cloud.firestore {
     }
 
     match /matches/{matchId} {
-      allow get: if isAdmin() || isStaffForTeam(existing().teamId) || (!isStaffMember() && isVerifiedUser());
-      allow list: if isAdmin() || isStaffForTeam(resource.data.teamId) || (!isStaffMember() && isVerifiedUser());
+      allow get: if isAdmin() || (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))) || (!isStaffMember() && isVerifiedUser());
+      allow list: if isAdmin() || (isStaffMember() && (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId))) || (!isStaffMember() && isVerifiedUser());
       allow create: if isStaffForTeam(incoming().teamId) && isValidId(matchId) && isValidMatch(incoming());
       allow update: if isStaffForTeam(existing().teamId) && isStaffForTeam(incoming().teamId) && isValidId(matchId) && isValidMatch(incoming());
       allow delete: if isAdmin() && isValidId(matchId);
