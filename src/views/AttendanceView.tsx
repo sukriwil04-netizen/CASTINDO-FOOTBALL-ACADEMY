@@ -64,6 +64,7 @@ import {
   getPlayersForTrainingSession,
   getSessionCategoryDisplayMeta,
   resolveAttendanceRecordCategory,
+  resolveCoachScope,
   resolveSessionCategory,
 } from '../utils/playerCategories.ts';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
@@ -84,15 +85,9 @@ const COACH_STATUS_META: Record<
 
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId }) => {
   const { isAdmin, currentUser, usersList, isCoach } = useAuth();
-  const canAccessAllTeams =
-    isAdmin || !currentUser?.assignedTeamId || currentUser.assignedTeamId === 'all';
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const canAccessAllTeams = isAdmin || !coachScope.isScoped;
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
 
   const {
     sessions,
@@ -2153,7 +2148,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                               isActive ? 'text-[#DCE8F8]' : 'text-[#627D98]'
                             }`}
                           >
-                            Kelahiran {meta.birthYearLabel}
+                            {meta.birthYearLabel}
                           </div>
                         </div>
                         <div className="text-right cfa-tabular">

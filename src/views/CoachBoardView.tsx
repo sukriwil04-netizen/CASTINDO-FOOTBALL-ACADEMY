@@ -51,6 +51,7 @@ import type {
   PitchType,
   Player,
 } from '../types/database.ts';
+import { resolveCoachScope } from '../utils/playerCategories.ts';
 import {
   BOARD_STAGE_HEIGHT,
   BOARD_STAGE_WIDTH,
@@ -149,12 +150,8 @@ export const CoachBoardView: React.FC<CoachBoardViewProps> = ({
     deleteCoachBoard,
   } = useData();
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin ? coachScope.legacyTeamId : null;
 
   const visibleTeams = useMemo(
     () => teams.filter((t) => t.active !== false && (!coachScopedTeamId || t.id === coachScopedTeamId)),

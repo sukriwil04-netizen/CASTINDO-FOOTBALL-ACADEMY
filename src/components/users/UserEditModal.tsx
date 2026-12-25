@@ -28,6 +28,11 @@ import {
   validateCustomImageUrl,
 } from '../../utils/imageUtils.ts';
 import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import {
+  COACH_ASSIGNMENT_OPTIONS,
+  formatCoachAssignmentLabel,
+  isLegacyCoachAssignment,
+} from '../../utils/playerCategories.ts';
 import { ConfirmModal } from '../common/ConfirmModal.tsx';
 import { PhotoCropModal } from '../common/PhotoCropModal.tsx';
 
@@ -496,26 +501,36 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
             <div>
               <label className="block font-bold text-gray-800 mb-1">
-                Penugasan Tim
+                Tim Penugasan
               </label>
               {currentUser?.role === 'admin' ? (
-                <select
-                  value={assignedTeamId}
-                  onChange={(e) => setAssignedTeamId(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
-                >
-                  <option value="all">Semua Kelompok Tim (Akademi)</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <select
+                    aria-label="Tim Penugasan"
+                    value={assignedTeamId}
+                    onChange={(e) => setAssignedTeamId(e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
+                  >
+                    {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    {isLegacyCoachAssignment(assignedTeamId) && (
+                      <option value={assignedTeamId}>
+                        {formatCoachAssignmentLabel(assignedTeamId, teams)} (Tim Lama — pilih kategori baru)
+                      </option>
+                    )}
+                  </select>
+                  {isLegacyCoachAssignment(assignedTeamId) && (
+                    <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                      Penugasan lama terdeteksi. Pilih salah satu kategori resmi (PRO, RISING, JUNIOR, BEGINNER) atau Semua Kelompok.
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="w-full px-3 py-2 bg-gray-100 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700">
-                  {!assignedTeamId || assignedTeamId === 'all'
-                    ? 'Semua Kelompok Tim (Akademi)'
-                    : teams.find((t) => t.id === assignedTeamId)?.name || assignedTeamId}
+                  {formatCoachAssignmentLabel(assignedTeamId, teams)}
                 </div>
               )}
             </div>

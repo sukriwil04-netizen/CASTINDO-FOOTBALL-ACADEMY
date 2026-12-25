@@ -28,6 +28,7 @@ import {
   PLAYER_CATEGORIES,
   PLAYER_CATEGORY_META,
   countPlayersByCategory,
+  resolveCoachScope,
   resolvePlayerCategory,
 } from '../utils/playerCategories.ts';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -85,13 +86,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
   const { canManagePlayers, canViewGuardianContact, isAdmin, isCoach, currentUser, reloadUsers } = useAuth();
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
 
   const visibleTeams = useMemo(() => {
     if (!coachScopedTeamId) return teams;

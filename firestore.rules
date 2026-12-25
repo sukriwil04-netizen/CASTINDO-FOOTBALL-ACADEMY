@@ -68,13 +68,60 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/staff/$(request.auth.uid));
     }
 
+    function isCategoryAssignment(val) {
+      return val in ['CAT-PRO', 'CAT-RISING', 'CAT-JUNIOR', 'CAT-BEGINNER'];
+    }
+
+    function categoryFromAssignment(val) {
+      return val == 'CAT-PRO' ? 'PRO' :
+        val == 'CAT-RISING' ? 'RISING' :
+        val == 'CAT-JUNIOR' ? 'JUNIOR' :
+        val == 'CAT-BEGINNER' ? 'BEGINNER' : '';
+    }
+
+    function staffAssignedValue() {
+      return !('assignedTeamId' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data)
+        ? 'all'
+        : get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId;
+    }
+
     function staffHasTeamAccess(teamId) {
       return isStaffMember() && (
-        !('assignedTeamId' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data) ||
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == '' ||
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == 'all' ||
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedTeamId == teamId
+        staffAssignedValue() == '' ||
+        staffAssignedValue() == 'all' ||
+        staffAssignedValue() == teamId
       );
+    }
+
+    function staffHasPlayerAccess(playerData) {
+      return isStaffMember() && (
+        staffAssignedValue() == '' ||
+        staffAssignedValue() == 'all' ||
+        staffAssignedValue() == playerData.teamId ||
+        (
+          isCategoryAssignment(staffAssignedValue()) &&
+          'playerCategory' in playerData &&
+          playerData.playerCategory == categoryFromAssignment(staffAssignedValue())
+        )
+      );
+    }
+
+    function isStaffForPlayerData(playerData) {
+      return isAdmin() || staffHasPlayerAccess(playerData);
+    }
+
+    function staffCanReadSessionCategory(sessionData) {
+      return isStaffMember() &&
+        isCategoryAssignment(staffAssignedValue()) &&
+        'playerCategoryId' in sessionData &&
+        sessionData.playerCategoryId in [staffAssignedValue(), 'ALL'];
+    }
+
+    function staffCanWriteSessionCategory(sessionData) {
+      return isStaffMember() &&
+        isCategoryAssignment(staffAssignedValue()) &&
+        'playerCategoryId' in sessionData &&
+        sessionData.playerCategoryId == staffAssignedValue();
     }
 
     function isStaffForTeam(teamId) {
@@ -93,7 +140,7 @@ service cloud.firestore {
         isStaffMember() &&
         isValidId(playerId) &&
         exists(/databases/$(database)/documents/players/$(playerId)) &&
-        staffHasTeamAccess(get(/databases/$(database)/documents/players/$(playerId)).data.teamId)
+        staffHasPlayerAccess(get(/databases/$(database)/documents/players/$(playerId)).data)
       );
     }
 
@@ -103,7 +150,7 @@ service cloud.firestore {
         get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach' &&
         isValidId(playerId) &&
         exists(/databases/$(database)/documents/players/$(playerId)) &&
-        staffHasTeamAccess(get(/databases/$(database)/documents/players/$(playerId)).data.teamId)
+        staffHasPlayerAccess(get(/databases/$(database)/documents/players/$(playerId)).data)
       );
     }
 
@@ -1237,14 +1284,15 @@ service cloud.firestore {
     }
 
     match /players/{playerId} {
-      allow get: if isStaffForTeam(existing().teamId) || isGuardianOf(existing());
-      allow list: if isStaffForTeam(resource.data.teamId) || isGuardianOf(resource.data);
+      allow get: if isStaffForPlayerData(existing()) || isGuardianOf(existing());
+      allow list: if isStaffForPlayerData(resource.data) || isGuardianOf(resource.data);
       allow create: if isAdmin() && isValidId(playerId) && isValidPlayer(incoming());
       allow update: if isVerifiedUser() && isValidId(playerId) && isValidPlayer(incoming()) && (
         isAdmin() ||
         (
-          isStaffForTeam(existing().teamId) &&
+          isStaffForPlayerData(existing()) &&
           incoming().teamId == existing().teamId &&
+          incoming().get('playerCategory', '') == existing().get('playerCategory', '') &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1317,11 +1365,11 @@ service cloud.firestore {
     }
 
     match /trainingSessions/{sessionId} {
-      allow get: if isAdmin() || (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId))) || (!isStaffMember() && isVerifiedUser());
-      allow list: if isAdmin() || (isStaffMember() && (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId))) || (!isStaffMember() && isVerifiedUser());
-      allow create: if isStaffForTeam(incoming().teamId) && isValidId(sessionId) && isValidTrainingSession(incoming());
-      allow update: if isStaffForTeam(existing().teamId) && isStaffForTeam(incoming().teamId) && isValidId(sessionId) && isValidTrainingSession(incoming());
-      allow delete: if isHeadCoachOrAdminForTeam(existing().teamId) && isValidId(sessionId);
+      allow get: if isAdmin() || (isStaffMember() && (existing().teamId == 'all' || staffHasTeamAccess(existing().teamId) || staffCanReadSessionCategory(existing()))) || (!isStaffMember() && isVerifiedUser());
+      allow list: if isAdmin() || (isStaffMember() && (resource.data.teamId == 'all' || staffHasTeamAccess(resource.data.teamId) || staffCanReadSessionCategory(resource.data))) || (!isStaffMember() && isVerifiedUser());
+      allow create: if (isStaffForTeam(incoming().teamId) || staffCanWriteSessionCategory(incoming())) && isValidId(sessionId) && isValidTrainingSession(incoming());
+      allow update: if (isStaffForTeam(existing().teamId) || staffCanWriteSessionCategory(existing())) && (isStaffForTeam(incoming().teamId) || staffCanWriteSessionCategory(incoming())) && isValidId(sessionId) && isValidTrainingSession(incoming());
+      allow delete: if (isHeadCoachOrAdminForTeam(existing().teamId) || (staffCanWriteSessionCategory(existing()) && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'head_coach')) && isValidId(sessionId);
     }
 
     match /attendanceRecords/{recordId} {

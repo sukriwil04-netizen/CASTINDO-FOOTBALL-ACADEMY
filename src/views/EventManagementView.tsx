@@ -23,6 +23,7 @@ import { formatIndonesianDate } from '../utils/formatters.ts';
 import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
 import { getWibNowParts } from '../utils/academyAnalytics.ts';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
+import { resolveCoachScope } from '../utils/playerCategories.ts';
 
 const EVENT_CATEGORY_LABELS: Record<AcademyEventCategory, string> = {
   match: 'Pertandingan / Uji Tanding',
@@ -47,13 +48,8 @@ export const EventManagementView: React.FC = () => {
     deleteAcademyEvent,
   } = useData();
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
 
   const visibleTeams = useMemo(
     () =>

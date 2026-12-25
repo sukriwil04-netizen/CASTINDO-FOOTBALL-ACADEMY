@@ -21,6 +21,11 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useData } from '../context/DataContext.tsx';
 import { calculateCoachAttendanceSummary } from '../utils/academyAnalytics.ts';
 import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
+import {
+  COACH_ASSIGNMENT_OPTIONS,
+  formatCoachAssignmentLabel,
+  isLegacyCoachAssignment,
+} from '../utils/playerCategories.ts';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 
 const ROLE_LABELS: Record<'admin' | 'head_coach' | 'assistant_coach', string> = {
@@ -38,7 +43,7 @@ const LICENSE_SUGGESTIONS = [
 ];
 
 export const CoachDatabaseView: React.FC = () => {
-  const { currentUser, isAdmin, usersList } = useAuth();
+  const { currentUser, isAdmin, usersList, updateUser } = useAuth();
   const {
     coachProfiles,
     coachAttendances,
@@ -49,6 +54,7 @@ export const CoachDatabaseView: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'head_coach' | 'assistant_coach'>('all');
+  const [assignmentFilter, setAssignmentFilter] = useState<string>('all_filter');
   const [selectedCoachId, setSelectedCoachId] = useState<string>('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -83,11 +89,11 @@ export const CoachDatabaseView: React.FC = () => {
       );
       if (existing) return;
 
-      const assignedTeamObj = teams.find((t) => t.id === u.assignedTeamId);
+      const assignmentLabel = formatCoachAssignmentLabel(u.assignedTeamId, teams);
       const defaultAgeGroups =
         u.assignedTeamId === 'all' || !u.assignedTeamId
-          ? ['Semua Kelompok Usia']
-          : [assignedTeamObj?.ageGroup || assignedTeamObj?.name || u.assignedTeamId];
+          ? ['Semua Kelompok (Seluruh Akademi)']
+          : [assignmentLabel];
 
       map.set(u.id, {
         id: u.id,
@@ -121,17 +127,27 @@ export const CoachDatabaseView: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return mergedCoaches.filter((c) => {
       if (roleFilter !== 'all' && c.role !== roleFilter) return false;
+      if (assignmentFilter !== 'all_filter') {
+        const val = (c.assignedTeamId || 'all').trim() || 'all';
+        if (assignmentFilter === 'legacy') {
+          if (!isLegacyCoachAssignment(val)) return false;
+        } else if (val !== assignmentFilter) {
+          return false;
+        }
+      }
       if (q) {
+        const assignmentLabel = formatCoachAssignmentLabel(c.assignedTeamId, teams).toLowerCase();
         const hit =
           c.name.toLowerCase().includes(q) ||
           (c.licenseLevel || '').toLowerCase().includes(q) ||
           (c.specialization || '').toLowerCase().includes(q) ||
+          assignmentLabel.includes(q) ||
           (c.ageGroupsCoached || []).some((ag) => ag.toLowerCase().includes(q));
         if (!hit) return false;
       }
       return true;
     });
-  }, [mergedCoaches, roleFilter, searchQuery]);
+  }, [mergedCoaches, roleFilter, assignmentFilter, searchQuery, teams]);
 
   const activeCoach = useMemo(() => {
     return (
@@ -250,13 +266,17 @@ export const CoachDatabaseView: React.FC = () => {
       const cleanHistory = formState.trainingHistory.filter((h) => h.title.trim());
 
       const targetId = editingCoachId || undefined;
+      const nextAssignedTeamId = formState.assignedTeamId || 'all';
       const saved = await saveCoachProfile(
         {
           userId: formState.userId || editingCoachId || currentUser?.id || '',
           name: formState.name.trim(),
           role: formState.role,
-          assignedTeamId: formState.assignedTeamId || 'all',
-          ageGroupsCoached: ageGroupsCoached.length > 0 ? ageGroupsCoached : ['Semua Usia'],
+          assignedTeamId: nextAssignedTeamId,
+          ageGroupsCoached:
+            ageGroupsCoached.length > 0
+              ? ageGroupsCoached
+              : [formatCoachAssignmentLabel(nextAssignedTeamId, teams)],
           licenseLevel: formState.licenseLevel.trim() || 'PSSI D',
           experienceYears: Math.max(0, Number(formState.experienceYears) || 0),
           specialization: formState.specialization.trim(),
@@ -266,6 +286,16 @@ export const CoachDatabaseView: React.FC = () => {
         },
         targetId
       );
+
+      // Keep linked /users + /staff account assignment synchronized when Admin saves
+      const linkedUserId = formState.userId || editingCoachId || '';
+      if (isAdmin && linkedUserId) {
+        const linkedUser = usersList.find((u) => u.id === linkedUserId);
+        if (linkedUser && (linkedUser.assignedTeamId || 'all') !== nextAssignedTeamId) {
+          await updateUser(linkedUserId, { assignedTeamId: nextAssignedTeamId }).catch(() => {});
+        }
+      }
+
       setSelectedCoachId(saved.id);
       setIsModalOpen(false);
       setFeedback({ type: 'ok', msg: `Profil pelatih ${saved.name} berhasil disimpan.` });
@@ -318,6 +348,7 @@ export const CoachDatabaseView: React.FC = () => {
           </div>
 
           <select
+            aria-label="Filter peran pelatih"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value as any)}
             className="px-3 py-2 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744]"
@@ -326,6 +357,23 @@ export const CoachDatabaseView: React.FC = () => {
             <option value="head_coach">Head Coach</option>
             <option value="assistant_coach">Assistant Coach</option>
             <option value="admin">Administrator</option>
+          </select>
+
+          <select
+            aria-label="Filter kategori penugasan pelatih"
+            value={assignmentFilter}
+            onChange={(e) => setAssignmentFilter(e.target.value)}
+            className="px-3 py-2 text-xs font-semibold bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl text-[#0F2744]"
+          >
+            <option value="all_filter">Semua Kategori Penugasan</option>
+            {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+            {mergedCoaches.some((c) => isLegacyCoachAssignment(c.assignedTeamId)) && (
+              <option value="legacy">Tim Lama (Perlu Diperbarui)</option>
+            )}
           </select>
         </div>
 
@@ -404,7 +452,8 @@ export const CoachDatabaseView: React.FC = () => {
                       {ROLE_LABELS[coach.role]}
                     </div>
                     <div className="text-[11px] text-[#475D78] truncate">
-                      Kelompok: {(coach.ageGroupsCoached || []).join(', ') || 'Semua'} · Pengalaman{' '}
+                      Penugasan: {formatCoachAssignmentLabel(coach.assignedTeamId, teams)}
+                      {isLegacyCoachAssignment(coach.assignedTeamId) ? ' (Tim Lama)' : ''} ·{' '}
                       <span className="cfa-tabular">{coach.experienceYears} thn</span>
                     </div>
                   </div>
@@ -488,8 +537,13 @@ export const CoachDatabaseView: React.FC = () => {
                     <UserCog className="w-3.5 h-3.5 text-[#1D4E89]" />
                     <span>Kelompok Usia Dilatih</span>
                   </div>
-                  <div className="font-bold text-[#0F2744] mt-1">
-                    {(activeCoach.ageGroupsCoached || []).join(', ') || '-'}
+                  <div className="font-bold text-[#0F2744] mt-1 flex flex-wrap items-center gap-1.5">
+                    <span>{formatCoachAssignmentLabel(activeCoach.assignedTeamId, teams)}</span>
+                    {isLegacyCoachAssignment(activeCoach.assignedTeamId) && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                        Tim Lama
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -667,22 +721,38 @@ export const CoachDatabaseView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-bold text-[#0F2744] mb-1">
-                    Kelompok Tim Penugasan
+                    Tim Penugasan
                   </label>
                   <select
+                    aria-label="Tim Penugasan"
+                    disabled={!isAdmin}
                     value={formState.assignedTeamId}
-                    onChange={(e) =>
-                      setFormState({ ...formState, assignedTeamId: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#DCE4EE] rounded-xl"
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setFormState({
+                        ...formState,
+                        assignedTeamId: nextVal,
+                        ageGroupsText: formatCoachAssignmentLabel(nextVal, teams),
+                      });
+                    }}
+                    className="w-full px-3 py-2 border border-[#DCE4EE] rounded-xl disabled:opacity-60"
                   >
-                    <option value="all">Semua Kelompok Tim</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+                    {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
                       </option>
                     ))}
+                    {isLegacyCoachAssignment(formState.assignedTeamId) && (
+                      <option value={formState.assignedTeamId}>
+                        {formatCoachAssignmentLabel(formState.assignedTeamId, teams)} (Tim Lama — pilih kategori baru)
+                      </option>
+                    )}
                   </select>
+                  {isLegacyCoachAssignment(formState.assignedTeamId) && (
+                    <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                      Penugasan lama terdeteksi. Pilih kategori resmi baru lalu simpan.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold text-[#0F2744] mb-1">

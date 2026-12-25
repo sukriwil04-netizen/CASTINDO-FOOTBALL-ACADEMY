@@ -34,6 +34,8 @@ import {
   PLAYER_CATEGORIES,
   PLAYER_CATEGORY_META,
   countPlayersByCategory,
+  formatPlayerCategoryLabel,
+  resolveCoachScope,
   resolvePlayerCategory,
 } from '../utils/playerCategories.ts';
 import { formatIndonesianDate } from '../utils/formatters.ts';
@@ -107,13 +109,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
+  const coachScopedCategory = !isAdmin && isCoach ? coachScope.category : null;
 
   const effectiveTeamFilter = coachScopedTeamId || selectedTeamId;
 
@@ -349,7 +347,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [filteredPlayers, evaluations]);
 
-  const activeTeamName = coachScopedTeamId
+  const activeTeamName = coachScopedCategory
+    ? formatPlayerCategoryLabel(coachScopedCategory)
+    : coachScopedTeamId
     ? teams.find((t) => t.id === coachScopedTeamId)?.name || coachScopedTeamId
     : selectedTeamId === 'all'
     ? 'Seluruh Kelompok Tim'

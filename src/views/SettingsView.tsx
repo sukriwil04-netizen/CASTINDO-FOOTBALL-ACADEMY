@@ -53,6 +53,11 @@ import {
 } from '../services/portalMedia.ts';
 import { PHOTO_POSITION_CLASS_MAP } from '../utils/imageUtils.ts';
 import { formatUserErrorMessage } from '../utils/errorFormatter.ts';
+import {
+  COACH_ASSIGNMENT_OPTIONS,
+  formatCoachAssignmentLabel,
+  isLegacyCoachAssignment,
+} from '../utils/playerCategories.ts';
 
 interface SettingsViewProps {
   onOpenLandingPreview?: () => void;
@@ -77,9 +82,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
     approveCoachUser,
     rejectCoachUser,
     deleteStaffInvite,
+    updateUser,
     reloadUsers,
   } = useAuth();
   const [coachActionId, setCoachActionId] = useState<string | null>(null);
+  const [updatingAssignmentUserId, setUpdatingAssignmentUserId] = useState<string | null>(null);
 
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -309,9 +316,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
               Penugasan Tim:
             </span>
             <span className="font-bold text-xs text-[#0F2744]">
-              {!currentUser?.assignedTeamId || currentUser.assignedTeamId === 'all'
-                ? 'Semua Kelompok Tim (Akademi)'
-                : teams.find((t) => t.id === currentUser.assignedTeamId)?.name || currentUser.assignedTeamId}
+              {formatCoachAssignmentLabel(currentUser?.assignedTeamId, teams)}
             </span>
           </div>
         </div>
@@ -553,10 +558,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                           </span>
                         </p>
                         <p className="text-[11px] text-gray-500">
-                          {coach.email} {coach.phone ? `• WA: ${coach.phone}` : ''} • Tim:{' '}
-                          {!coach.assignedTeamId || coach.assignedTeamId === 'all'
-                            ? 'Semua Tim'
-                            : teams.find((t) => t.id === coach.assignedTeamId)?.name || coach.assignedTeamId}
+                          {coach.email} {coach.phone ? `• WA: ${coach.phone}` : ''} • Penugasan:{' '}
+                          {formatCoachAssignmentLabel(coach.assignedTeamId, teams)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -699,10 +702,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                         </strong>
                         {user.role !== 'parent' ? (
                           <span>
-                            {' '}• Tim:{' '}
-                            {!user.assignedTeamId || user.assignedTeamId === 'all'
-                              ? 'Semua Tim'
-                              : teams.find((t) => t.id === user.assignedTeamId)?.name || user.assignedTeamId}
+                            {' '}• Penugasan:{' '}
+                            <strong className="text-[#0F2744]">
+                              {formatCoachAssignmentLabel(user.assignedTeamId, teams)}
+                            </strong>
+                            {isLegacyCoachAssignment(user.assignedTeamId) && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                Tim Lama
+                              </span>
+                            )}
                           </span>
                         ) : (
                           <span>
@@ -713,7 +721,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(user.role === 'head_coach' || user.role === 'assistant_coach') && (
+                      <select
+                        aria-label={`Tim penugasan ${user.name}`}
+                        disabled={updatingAssignmentUserId === user.id}
+                        value={user.assignedTeamId || 'all'}
+                        onChange={async (e) => {
+                          const nextAssignment = e.target.value;
+                          setUpdatingAssignmentUserId(user.id);
+                          setErrorMessage(null);
+                          try {
+                            await updateUser(user.id, { assignedTeamId: nextAssignment });
+                            setMessage(
+                              `Penugasan "${user.name}" berhasil diperbarui ke ${formatCoachAssignmentLabel(nextAssignment, teams)}.`
+                            );
+                            setTimeout(() => setMessage(null), 4000);
+                          } catch (err: any) {
+                            setErrorMessage(
+                              `Gagal memperbarui penugasan: ${formatUserErrorMessage(err)}`
+                            );
+                          } finally {
+                            setUpdatingAssignmentUserId(null);
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#0F2744] bg-[#F5F7FA] border border-[#DCE4EE] focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden cursor-pointer disabled:opacity-60"
+                      >
+                        {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                        {isLegacyCoachAssignment(user.assignedTeamId) && (
+                          <option value={user.assignedTeamId}>
+                            {formatCoachAssignmentLabel(user.assignedTeamId, teams)} (Tim Lama)
+                          </option>
+                        )}
+                      </select>
+                    )}
                     <button
                       onClick={() => {
                         setUserToEdit(user);
@@ -762,10 +807,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenLandingPreview
                       : inv.role === 'parent'
                       ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                       : 'bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC]';
-                  const teamLabel =
-                    !inv.assignedTeamId || inv.assignedTeamId === 'all'
-                      ? 'Semua Tim'
-                      : teams.find((t) => t.id === inv.assignedTeamId)?.name || inv.assignedTeamId;
+                  const teamLabel = formatCoachAssignmentLabel(inv.assignedTeamId, teams);
                   return (
                     <div
                       key={inv.id}

@@ -61,9 +61,11 @@ import { calculateAgeGroup } from '../utils/ageGroup.ts';
 import { clampSessionMinutes, normalizeBirthYear } from '../utils/formatters.ts';
 import { getWibNowParts, normalizeDateIso } from '../utils/academyAnalytics.ts';
 import {
+  getCoachAssignmentCategory,
   getExplicitPlayerCategory,
   getPlayerCategoryId,
   getSessionCategoryId,
+  isCategoryCoachAssignment,
   isValidSessionCategory,
   isValidSessionCategoryId,
   resolveSessionCategory,
@@ -1154,8 +1156,12 @@ export function subscribeToFirestoreDatabase(
   const isCoachUser =
     currentUser.role === 'head_coach' || currentUser.role === 'assistant_coach';
   const coachTeamId = (currentUser.assignedTeamId || '').trim();
-  const isTeamScopedCoach =
-    !isAdminUser && isCoachUser && Boolean(coachTeamId) && coachTeamId !== 'all';
+  const coachAssignedCategory = getCoachAssignmentCategory(coachTeamId);
+  const isCategoryScopedCoach =
+    !isAdminUser && isCoachUser && isCategoryCoachAssignment(coachTeamId);
+  const isLegacyTeamScopedCoach =
+    !isAdminUser && isCoachUser && Boolean(coachTeamId) && coachTeamId !== 'all' && !isCategoryScopedCoach;
+  const isTeamScopedCoach = isCategoryScopedCoach || isLegacyTeamScopedCoach;
 
   let currentState: AcademyDatabase = createEmptyDatabase();
   const unsubscribes: Unsubscribe[] = [];
@@ -1259,7 +1265,12 @@ export function subscribeToFirestoreDatabase(
   });
   attachCollection<TrainingSession>(
     'trainingSessions',
-    isTeamScopedCoach
+    isCategoryScopedCoach
+      ? query(
+          collection(db, 'trainingSessions'),
+          where('playerCategoryId', 'in', [coachTeamId, 'ALL'])
+        )
+      : isLegacyTeamScopedCoach
       ? query(collection(db, 'trainingSessions'), where('teamId', 'in', [coachTeamId, 'all']))
       : collection(db, 'trainingSessions'),
     (items) => {
@@ -1414,7 +1425,9 @@ export function subscribeToFirestoreDatabase(
 
       attachCollection<Player>(
         'players',
-        query(collection(db, 'players'), where('teamId', '==', coachTeamId)),
+        isCategoryScopedCoach && coachAssignedCategory
+          ? query(collection(db, 'players'), where('playerCategory', '==', coachAssignedCategory))
+          : query(collection(db, 'players'), where('teamId', '==', coachTeamId)),
         (items) => {
           currentState.players = items;
           rebuildTeamScopedChildListeners(items.map((p) => p.id));
@@ -1883,6 +1896,21 @@ export const firestoreDb = {
         if (callerIsMasterAdmin && !isTargetMasterAdmin) {
           await deleteDoc(doc(db, 'admins', id)).catch(() => {});
         }
+      }
+
+      // Keep /coachProfiles/{id} assignment in sync if a profile document exists for this user
+      if (safeUpdates.assignedTeamId !== undefined) {
+        const cpRef = doc(db, 'coachProfiles', id);
+        await getDoc(cpRef)
+          .then(async (cpSnap) => {
+            if (cpSnap.exists()) {
+              await updateDoc(cpRef, {
+                assignedTeamId: truncateStr(merged.assignedTeamId || 'all', 64),
+                updatedAt: serverTimestamp(),
+              });
+            }
+          })
+          .catch(() => {});
       }
 
       const fresh = await getDoc(ref);

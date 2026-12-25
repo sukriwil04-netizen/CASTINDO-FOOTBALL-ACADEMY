@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
 import { MASTER_ADMIN_EMAIL } from '../../services/firestoreDb.ts';
 import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import { COACH_ASSIGNMENT_OPTIONS } from '../../utils/playerCategories.ts';
 
 type AccountCategory = 'admin' | 'coach' | 'parent';
 
@@ -372,16 +373,16 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-gray-800 mb-1">Penugasan Tim</label>
+                <label className="block font-bold text-gray-800 mb-1">Tim Penugasan</label>
                 <select
+                  aria-label="Tim Penugasan"
                   value={assignedTeamId}
                   onChange={(e) => setAssignedTeamId(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
-                  <option value="all">Semua Kelompok Tim</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
+                  {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
@@ -395,14 +396,14 @@ export const AdminCreateAccountModal: React.FC<AdminCreateAccountModalProps> = (
               <div>
                 <label className="block font-bold text-gray-800 mb-1">Cakupan Tim</label>
                 <select
+                  aria-label="Cakupan Tim"
                   value={assignedTeamId}
                   onChange={(e) => setAssignedTeamId(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                 >
-                  <option value="all">Semua Kelompok Tim (Penuh)</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
+                  {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>

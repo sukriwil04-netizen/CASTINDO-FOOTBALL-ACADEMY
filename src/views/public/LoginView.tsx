@@ -11,9 +11,9 @@ import {
   Cloud,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { useData } from '../../context/DataContext.tsx';
 import { getPreferredRoleForLoginTab } from '../../utils/authRoleRouting.ts';
 import { formatUserErrorMessage } from '../../utils/errorFormatter.ts';
+import { COACH_ASSIGNMENT_OPTIONS } from '../../utils/playerCategories.ts';
 import {
   DEFAULT_PORTAL_MEDIA,
   ResolvedPortalMedia,
@@ -63,7 +63,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     redirectAuthError,
     clearRedirectAuthError,
   } = useAuth();
-  const { teams } = useData();
 
   const [activeTab, setActiveTab] = useState<'parent' | 'coach' | 'admin'>(initialRole);
   const [coachMode, setCoachMode] = useState<'login' | 'register'>('login');
@@ -440,21 +439,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     Tim Penugasan
                   </label>
                   <select
+                    aria-label="Tim Penugasan"
                     value={coachTeamId}
                     onChange={(e) => setCoachTeamId(e.target.value)}
                     className="w-full px-2.5 py-2.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
                   >
-                    <option value="all">Semua Kelompok Tim (Akademi)</option>
-                    {(teams && teams.length > 0
-                      ? teams.filter((t) => t.active !== false)
-                      : [
-                          { id: 'team-b', name: 'Castindo Tim B (U-8/U-9)' },
-                          { id: 'team-a', name: 'Castindo Tim A (U-9/U-10)' },
-                          { id: 'team-u11-u12', name: 'Castindo Tim U-11/U-12' },
-                        ]
-                    ).map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+                    {COACH_ASSIGNMENT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>

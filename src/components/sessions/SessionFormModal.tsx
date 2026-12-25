@@ -11,9 +11,10 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { getWibNowParts, normalizeDateIso } from '../../utils/academyAnalytics.ts';
 import {
   PLAYER_CATEGORIES,
-  PLAYER_CATEGORY_META,
+  formatPlayerCategoryLabel,
   getExplicitPlayerCategory,
   getSessionCategoryId,
+  resolveCoachScope,
   resolveSessionCategory,
 } from '../../utils/playerCategories.ts';
 
@@ -59,10 +60,9 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   const { teams, activePlayers, selectedTeamId, createSession, updateSession } = useData();
   const { currentUser, isAdmin, isCoach, logout } = useAuth();
 
-  const coachAssignedTeamId =
-    !isAdmin && isCoach && currentUser?.assignedTeamId && currentUser.assignedTeamId !== 'all'
-      ? currentUser.assignedTeamId
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachAssignedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
+  const coachAssignedCategory = !isAdmin && isCoach ? coachScope.category : null;
 
   const isEditing = Boolean(sessionToEdit);
 
@@ -77,7 +77,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   const [time, setTime] = useState(sessionToEdit?.time || '16:00 - 17:15');
   const [teamId, setTeamId] = useState(sessionToEdit?.teamId || defaultTeamId);
   const [sessionCategory, setSessionCategory] = useState<TrainingSessionCategory>(
-    initialResolvedCategory?.category || 'ALL'
+    coachAssignedCategory || initialResolvedCategory?.category || 'ALL'
   );
   const [coachName, setCoachName] = useState(
     sessionToEdit?.coachName || currentUser?.name || 'Coach Wildan'
@@ -122,7 +122,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         setDate(normalizeDateIso(sessionToEdit.date) || todayStr);
         setTime(sessionToEdit.time || '16:00 - 17:15');
         setTeamId(coachAssignedTeamId || sessionToEdit.teamId || defaultTeamId);
-        setSessionCategory(resolved?.category || 'ALL');
+        setSessionCategory(coachAssignedCategory || resolved?.category || 'ALL');
         setCoachName(sessionToEdit.coachName || currentUser?.name || 'Coach CFA');
         setFocus(sessionToEdit.focus || 'Dribbling');
         setObjective(sessionToEdit.objective || DEFAULT_OBJECTIVES[sessionToEdit.focus || 'Dribbling']);
@@ -137,11 +137,11 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         setDate(todayStr);
         setTime('16:00 - 17:15');
         setTeamId(defaultTeamId);
-        setSessionCategory('ALL');
+        setSessionCategory(coachAssignedCategory || 'ALL');
         setCoachName(currentUser?.name || 'Coach CFA');
         setFocus('Dribbling');
         setObjective(DEFAULT_OBJECTIVES['Dribbling']);
-        setDrillDescription('1. Rondo pemanasan (15m). 2. Slalom dribble cone (25m). 3. SSG 3v3 gerbang mini (30m).');
+        setDrillDescription('1. Rondo pemanasan (15m). 2. Slalom dribble zig-zag 5 cone (25m). 3. SSG 3v3 gerbang mini (30m).');
         setPlannedDurationMinutes(75);
         setActualDurationMinutes(75);
         setEquipment('Bola (15), Marker (30)');
@@ -151,7 +151,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
       }
       setError(null);
     }
-  }, [isOpen, sessionToEdit, currentUser, coachAssignedTeamId, defaultTeamId]);
+  }, [isOpen, sessionToEdit, currentUser, coachAssignedTeamId, coachAssignedCategory, defaultTeamId]);
 
   const categoryPlayerCount = React.useMemo(() => {
     if (sessionCategory === 'ALL') return activePlayers.length;
@@ -217,12 +217,13 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         coachAssignedTeamId ||
         (isEditing && sessionToEdit?.teamId ? sessionToEdit.teamId : 'all');
 
+      const finalCategory = coachAssignedCategory || sessionCategory;
       const payload: Partial<TrainingSession> = {
         date: normalizeDateIso(date) || getWibNowParts().dateIso,
         time: time.trim() || '16:00 - 17:15',
         teamId: resolvedTeamId,
-        playerCategory: sessionCategory,
-        playerCategoryId: getSessionCategoryId(sessionCategory),
+        playerCategory: finalCategory,
+        playerCategoryId: getSessionCategoryId(finalCategory),
         coachName: finalCoach,
         focus,
         objective: finalObjective,
@@ -350,21 +351,24 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
               </label>
               <select
                 aria-label="Kategori Kelompok Pemain"
-                value={sessionCategory}
+                disabled={Boolean(coachAssignedCategory)}
+                value={coachAssignedCategory || sessionCategory}
                 onChange={(e) => setSessionCategory(e.target.value as TrainingSessionCategory)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold bg-white"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold bg-white disabled:opacity-75 disabled:cursor-not-allowed"
               >
-                <option value="ALL">Semua Kelompok (Seluruh Akademi)</option>
+                {!coachAssignedCategory && (
+                  <option value="ALL">Semua Kelompok (Seluruh Akademi)</option>
+                )}
                 {PLAYER_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat} (Kelahiran {PLAYER_CATEGORY_META[cat].birthYearLabel})
+                    {formatPlayerCategoryLabel(cat)}
                   </option>
                 ))}
               </select>
               <p className="text-[10px] text-[#475D78] mt-1 leading-snug">
-                {sessionCategory === 'ALL'
+                {(coachAssignedCategory || sessionCategory) === 'ALL'
                   ? `Menampilkan seluruh ${categoryPlayerCount} atlet aktif saat presensi.`
-                  : `${categoryPlayerCount} atlet terdaftar di kategori ${sessionCategory} (ID: ${getSessionCategoryId(sessionCategory)}).`}
+                  : `${categoryPlayerCount} atlet terdaftar di kategori ${formatPlayerCategoryLabel((coachAssignedCategory || sessionCategory) as any)} (ID: ${getSessionCategoryId(coachAssignedCategory || sessionCategory)}).`}
               </p>
             </div>
           </div>

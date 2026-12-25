@@ -32,8 +32,9 @@ import { countBoardsBySessionId } from '../utils/coachBoardSessionLink.ts';
 import { countLogbooksBySessionId } from '../utils/coachLogbook.ts';
 import {
   PLAYER_CATEGORIES,
-  PLAYER_CATEGORY_META,
+  formatPlayerCategoryLabel,
   getSessionCategoryDisplayMeta,
+  resolveCoachScope,
   resolveSessionCategory,
 } from '../utils/playerCategories.ts';
 
@@ -73,10 +74,9 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
     logout,
   } = useAuth();
 
-  const coachAssignedTeamId =
-    !isAdmin && isCoach && currentUser?.assignedTeamId && currentUser.assignedTeamId !== 'all'
-      ? currentUser.assignedTeamId
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachAssignedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
+  const coachAssignedCategory = !isAdmin && isCoach ? coachScope.category : null;
 
   const visibleTeams = useMemo(() => {
     if (!coachAssignedTeamId) return teams;
@@ -97,6 +97,10 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
     return sessions
       .filter((s) => {
         if (effectiveTeamFilter !== 'all' && s.teamId !== 'all' && s.teamId !== effectiveTeamFilter) return false;
+        if (coachAssignedCategory) {
+          const resolved = resolveSessionCategory(s);
+          if (resolved?.category !== 'ALL' && resolved?.category !== coachAssignedCategory) return false;
+        }
         if (categoryFilter !== 'all_filter') {
           const resolved = resolveSessionCategory(s);
           if (categoryFilter === 'ALL') {
@@ -110,7 +114,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
         return true;
       })
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }, [sessions, effectiveTeamFilter, categoryFilter, statusFilter, focusFilter]);
+  }, [sessions, effectiveTeamFilter, coachAssignedCategory, categoryFilter, statusFilter, focusFilter]);
 
   const boardCountsBySession = useMemo(
     () => countBoardsBySessionId(coachBoards),
@@ -213,11 +217,17 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
             }
             className="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-[#0F2744] font-bold"
           >
-            <option value="all_filter">Semua Kategori</option>
-            <option value="ALL">Semua Kelompok (Akademi)</option>
-            {PLAYER_CATEGORIES.map((cat) => (
+            <option value="all_filter">
+              {coachAssignedCategory
+                ? `Semua (${formatPlayerCategoryLabel(coachAssignedCategory)} & Akademi)`
+                : 'Semua Kategori'}
+            </option>
+            <option value="ALL">Semua Kelompok (Seluruh Akademi)</option>
+            {PLAYER_CATEGORIES.filter(
+              (cat) => !coachAssignedCategory || cat === coachAssignedCategory
+            ).map((cat) => (
               <option key={cat} value={cat}>
-                {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                {formatPlayerCategoryLabel(cat)}
               </option>
             ))}
           </select>
@@ -225,7 +235,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
           <select
             value={effectiveTeamFilter}
             onChange={(e) => setSelectedTeamId(e.target.value)}
-            disabled={Boolean(coachAssignedTeamId)}
+            disabled={Boolean(coachAssignedTeamId || coachAssignedCategory)}
             className="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-gray-700 font-semibold disabled:opacity-75 disabled:cursor-not-allowed"
           >
             {!coachAssignedTeamId && <option value="all">Semua Tim</option>}

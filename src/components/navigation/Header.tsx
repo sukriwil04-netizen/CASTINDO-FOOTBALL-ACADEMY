@@ -35,6 +35,10 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useData } from '../../context/DataContext.tsx';
 import { NavGroupId, NavMenuGroup, NavTab } from './Sidebar.tsx';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
+import {
+  formatPlayerCategoryLabel,
+  resolveCoachScope,
+} from '../../utils/playerCategories.ts';
 
 interface HeaderProps {
   currentTab: NavTab;
@@ -193,13 +197,9 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
+  const coachScopedCategory = !isAdmin && isCoach ? coachScope.category : null;
   const visibleTeams = teams.filter((t) => !coachScopedTeamId || t.id === coachScopedTeamId);
   const pendingParentRequests = pendingLinkRequestsCount + pendingIdentityRequestsCount;
 
@@ -452,22 +452,31 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Team Filter (Staff & Admin Only) */}
-          {!isParent && (
-            <select
-              value={coachScopedTeamId || selectedTeamId}
-              onChange={(e) => setSelectedTeamId(e.target.value)}
-              disabled={Boolean(coachScopedTeamId)}
-              aria-label="Filter tim aktif"
-              className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded-full focus:outline-hidden focus:ring-2 focus:ring-[#1D4E89] cursor-pointer max-w-28 sm:max-w-44 disabled:opacity-80"
+          {/* Team / Category Scope Filter (Staff & Admin Only) */}
+          {!isParent && coachScopedCategory ? (
+            <span
+              className="px-3 py-1.5 text-xs font-extrabold bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded-full whitespace-nowrap shrink-0"
+              title={`Kategori Penugasan: ${coachScope.categoryId}`}
             >
-              {!coachScopedTeamId && <option value="all">Semua Tim</option>}
-              {visibleTeams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              {formatPlayerCategoryLabel(coachScopedCategory)}
+            </span>
+          ) : (
+            !isParent && (
+              <select
+                value={coachScopedTeamId || selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                disabled={Boolean(coachScopedTeamId)}
+                aria-label="Filter tim aktif"
+                className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold bg-[#EEF4FB] text-[#0F2744] border border-[#C7D8EC] rounded-full focus:outline-hidden focus:ring-2 focus:ring-[#1D4E89] cursor-pointer max-w-28 sm:max-w-44 disabled:opacity-80"
+              >
+                {!coachScopedTeamId && <option value="all">Semua Tim</option>}
+                {visibleTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )
           )}
 
           {/* Quick Action Primary */}

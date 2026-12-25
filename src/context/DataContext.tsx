@@ -37,6 +37,11 @@ import {
   getWibNowParts,
   isSessionEligibleForParentRpe,
 } from '../utils/academyAnalytics.ts';
+import {
+  getExplicitPlayerCategory,
+  resolveCoachScope,
+  resolveSessionCategory,
+} from '../utils/playerCategories.ts';
 
 interface DataContextType {
   database: AcademyDatabase;
@@ -898,27 +903,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return playerId ? logs.filter((l) => l.playerId === playerId) : logs;
   };
 
-  // Filtered views with defensive Coach Team Isolation
-  const isCoachScopedView =
-    (currentUser?.role === 'head_coach' || currentUser?.role === 'assistant_coach') &&
-    Boolean(currentUser?.assignedTeamId?.trim()) &&
-    currentUser?.assignedTeamId?.trim() !== 'all';
-  const coachTeamScope = isCoachScopedView ? currentUser!.assignedTeamId!.trim() : '';
+  // Filtered views with defensive Coach Category / Legacy Team Isolation
+  const coachScope = useMemo(() => resolveCoachScope(currentUser), [currentUser]);
+  const coachTeamScope = coachScope.legacyTeamId || '';
+  const coachCategoryScope = coachScope.category;
 
   useEffect(() => {
-    if (coachTeamScope) {
-      setSelectedTeamId(coachTeamScope);
-    } else if (prevCoachScopeRef.current) {
+    if (coachScope.legacyTeamId) {
+      setSelectedTeamId(coachScope.legacyTeamId);
+    } else if (coachScope.categoryId || prevCoachScopeRef.current) {
       setSelectedTeamId('all');
     }
-    prevCoachScopeRef.current = coachTeamScope;
-  }, [coachTeamScope]);
+    prevCoachScopeRef.current = coachScope.legacyTeamId || coachScope.categoryId || '';
+  }, [coachScope.legacyTeamId, coachScope.categoryId]);
 
   const players = useMemo(() => {
     const all = database?.players || [];
+    if (coachCategoryScope) {
+      return all.filter((p) => p && getExplicitPlayerCategory(p) === coachCategoryScope);
+    }
     if (!coachTeamScope) return all;
     return all.filter((p) => p && p.teamId === coachTeamScope);
-  }, [database?.players, coachTeamScope]);
+  }, [database?.players, coachCategoryScope, coachTeamScope]);
 
   const scopedPlayerIds = useMemo(
     () => new Set(players.map((p) => p.id)),
@@ -930,9 +936,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const teams = useMemo(() => database?.teams || [], [database?.teams]);
   const sessions = useMemo(() => {
     const all = database?.trainingSessions || [];
+    if (coachCategoryScope) {
+      return all.filter((s) => {
+        if (!s) return false;
+        const resolved = resolveSessionCategory(s);
+        return resolved?.category === 'ALL' || resolved?.category === coachCategoryScope;
+      });
+    }
     if (!coachTeamScope) return all;
     return all.filter((s) => s && (s.teamId === 'all' || s.teamId === coachTeamScope));
-  }, [database?.trainingSessions, coachTeamScope]);
+  }, [database?.trainingSessions, coachCategoryScope, coachTeamScope]);
 
   const attendanceRecords = useMemo(() => {
     const all = database?.attendanceRecords || [];

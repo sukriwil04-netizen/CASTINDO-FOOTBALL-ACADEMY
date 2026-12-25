@@ -21,6 +21,7 @@ import {
   getWibNowParts,
 } from '../utils/academyAnalytics.ts';
 import { formatIndonesianDate } from '../utils/formatters.ts';
+import { resolveCoachScope } from '../utils/playerCategories.ts';
 
 interface AcademyCalendarViewProps {
   onNavigate: (tab: NavTab) => void;
@@ -30,13 +31,8 @@ export const AcademyCalendarView: React.FC<AcademyCalendarViewProps> = ({ onNavi
   const { isAdmin, isCoach, currentUser } = useAuth();
   const { sessions, matches, academyEvents, teams, selectedTeamId } = useData();
 
-  const coachScopedTeamId =
-    !isAdmin &&
-    isCoach &&
-    currentUser?.assignedTeamId?.trim() &&
-    currentUser.assignedTeamId.trim() !== 'all'
-      ? currentUser.assignedTeamId.trim()
-      : null;
+  const coachScope = resolveCoachScope(currentUser);
+  const coachScopedTeamId = !isAdmin && isCoach ? coachScope.legacyTeamId : null;
 
   const visibleTeams = useMemo(
     () =>

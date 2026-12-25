@@ -305,7 +305,7 @@ export function getSessionCategoryDisplayMeta(
     return {
       category: resolved.category,
       categoryId: resolved.categoryId,
-      label: `${meta.label} (Kelahiran ${meta.birthYearLabel})`,
+      label: `${meta.label} (${meta.birthYearLabel})`,
       shortLabel: meta.label,
       birthYearLabel: meta.birthYearLabel,
       badgeBg: meta.badgeBg,
@@ -466,3 +466,118 @@ export function resolveAttendanceRecordCategory(
   return getExplicitPlayerCategory(player);
 }
 
+export interface CoachAssignmentOption {
+  value: 'all' | PlayerCategoryId;
+  label: string;
+  shortLabel: string;
+  category: TrainingSessionCategory;
+}
+
+export const ALL_GROUPS_LABEL = 'Semua Kelompok (Seluruh Akademi)';
+
+/**
+ * Formats a player category using the official academy standard:
+ * PRO (2012), RISING (2014–2015), JUNIOR (2016–2017), BEGINNER (2016–2020).
+ */
+export function formatPlayerCategoryLabel(category: PlayerCategory): string {
+  const meta = PLAYER_CATEGORY_META[category];
+  return `${meta.label} (${meta.birthYearLabel})`;
+}
+
+/**
+ * Official 5-option list for Coach Assignment ("Tim Penugasan") dropdowns.
+ */
+export const COACH_ASSIGNMENT_OPTIONS: CoachAssignmentOption[] = [
+  {
+    value: 'all',
+    label: ALL_GROUPS_LABEL,
+    shortLabel: 'Semua Kelompok',
+    category: 'ALL',
+  },
+  ...PLAYER_CATEGORIES.map((cat) => ({
+    value: PLAYER_CATEGORY_ID_MAP[cat],
+    label: formatPlayerCategoryLabel(cat),
+    shortLabel: cat,
+    category: cat,
+  })),
+];
+
+export function isCategoryCoachAssignment(value: unknown): value is PlayerCategoryId {
+  return isValidPlayerCategoryId(value);
+}
+
+export function isLegacyCoachAssignment(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === 'all' || trimmed === 'ALL') return false;
+  return !isValidPlayerCategoryId(trimmed);
+}
+
+export function getCoachAssignmentCategory(value: unknown): PlayerCategory | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!isValidPlayerCategoryId(trimmed)) return null;
+  return ID_TO_PLAYER_CATEGORY_MAP[trimmed];
+}
+
+export function normalizeCoachAssignmentValue(value: string | undefined | null): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed || trimmed === 'ALL') return 'all';
+  return trimmed;
+}
+
+export function formatCoachAssignmentLabel(
+  assignedTeamId: string | undefined | null,
+  teams?: Array<{ id: string; name: string }>
+): string {
+  const trimmed = (assignedTeamId || '').trim();
+  if (!trimmed || trimmed === 'all' || trimmed === 'ALL') {
+    return ALL_GROUPS_LABEL;
+  }
+  const cat = getCoachAssignmentCategory(trimmed);
+  if (cat) {
+    return formatPlayerCategoryLabel(cat);
+  }
+  const matchedTeam = teams?.find((t) => t.id === trimmed);
+  return matchedTeam?.name || trimmed;
+}
+
+export interface ResolvedCoachScope {
+  isScoped: boolean;
+  rawScope: string;
+  categoryId: PlayerCategoryId | null;
+  category: PlayerCategory | null;
+  legacyTeamId: string | null;
+}
+
+export function resolveCoachScope(
+  user: { role?: string; assignedTeamId?: string } | null | undefined
+): ResolvedCoachScope {
+  const isCoachRole = user?.role === 'head_coach' || user?.role === 'assistant_coach';
+  const rawScope = (user?.assignedTeamId || '').trim();
+  if (!isCoachRole || !rawScope || rawScope === 'all' || rawScope === 'ALL') {
+    return {
+      isScoped: false,
+      rawScope: rawScope || 'all',
+      categoryId: null,
+      category: null,
+      legacyTeamId: null,
+    };
+  }
+  if (isValidPlayerCategoryId(rawScope)) {
+    return {
+      isScoped: true,
+      rawScope,
+      categoryId: rawScope,
+      category: ID_TO_PLAYER_CATEGORY_MAP[rawScope],
+      legacyTeamId: null,
+    };
+  }
+  return {
+    isScoped: true,
+    rawScope,
+    categoryId: null,
+    category: null,
+    legacyTeamId: rawScope,
+  };
+}
