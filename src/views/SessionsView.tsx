@@ -15,7 +15,12 @@ import {
   Presentation,
   ClipboardCheck,
 } from 'lucide-react';
-import { SessionStatus, TrainingFocus, TrainingSession } from '../types/database.ts';
+import {
+  SessionStatus,
+  TrainingFocus,
+  TrainingSession,
+  TrainingSessionCategory,
+} from '../types/database.ts';
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { formatIndonesianDate } from '../utils/formatters.ts';
@@ -25,6 +30,12 @@ import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 import { NavTab } from '../components/navigation/Sidebar.tsx';
 import { countBoardsBySessionId } from '../utils/coachBoardSessionLink.ts';
 import { countLogbooksBySessionId } from '../utils/coachLogbook.ts';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  getSessionCategoryDisplayMeta,
+  resolveSessionCategory,
+} from '../utils/playerCategories.ts';
 
 interface SessionsViewProps {
   onNavigateToAttendance?: (sessionId: string) => void;
@@ -74,6 +85,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
 
   const effectiveTeamFilter = coachAssignedTeamId || selectedTeamId;
 
+  const [categoryFilter, setCategoryFilter] = useState<'all_filter' | TrainingSessionCategory>('all_filter');
   const [statusFilter, setStatusFilter] = useState<'all' | SessionStatus>('all');
   const [focusFilter, setFocusFilter] = useState<string>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -85,12 +97,20 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
     return sessions
       .filter((s) => {
         if (effectiveTeamFilter !== 'all' && s.teamId !== 'all' && s.teamId !== effectiveTeamFilter) return false;
+        if (categoryFilter !== 'all_filter') {
+          const resolved = resolveSessionCategory(s);
+          if (categoryFilter === 'ALL') {
+            if (resolved?.category !== 'ALL' && s.teamId !== 'all') return false;
+          } else if (resolved?.category !== categoryFilter) {
+            return false;
+          }
+        }
         if (statusFilter !== 'all' && s.status !== statusFilter) return false;
         if (focusFilter !== 'all' && s.focus !== focusFilter) return false;
         return true;
       })
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }, [sessions, effectiveTeamFilter, statusFilter, focusFilter]);
+  }, [sessions, effectiveTeamFilter, categoryFilter, statusFilter, focusFilter]);
 
   const boardCountsBySession = useMemo(
     () => countBoardsBySessionId(coachBoards),
@@ -186,6 +206,23 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
           </span>
 
           <select
+            aria-label="Filter kategori kelompok"
+            value={categoryFilter}
+            onChange={(e) =>
+              setCategoryFilter(e.target.value as 'all_filter' | TrainingSessionCategory)
+            }
+            className="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-[#0F2744] font-bold"
+          >
+            <option value="all_filter">Semua Kategori</option>
+            <option value="ALL">Semua Kelompok (Akademi)</option>
+            {PLAYER_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+              </option>
+            ))}
+          </select>
+
+          <select
             value={effectiveTeamFilter}
             onChange={(e) => setSelectedTeamId(e.target.value)}
             disabled={Boolean(coachAssignedTeamId)}
@@ -245,8 +282,11 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
         <div className="space-y-3">
           {filteredSessions.map((session) => {
             const team = teams.find((t) => t.id === session.teamId);
+            const catMeta = getSessionCategoryDisplayMeta(session, team?.name);
             const sessionAtts = attendanceRecords.filter((a) => a.sessionId === session.id);
             const presentCount = sessionAtts.filter((a) => a.status === 'present' || a.status === 'late').length;
+            const excusedOrSickCount = sessionAtts.filter((a) => a.status === 'excused' || a.status === 'sick').length;
+            const absentCount = sessionAtts.filter((a) => a.status === 'absent').length;
             const sessionLoads = trainingLoads.filter((tl) => tl.sessionId === session.id && tl.trainingLoad !== null);
 
             return (
@@ -261,6 +301,12 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                       {session.id}
                     </span>
                     <span
+                      title={`ID Referensi: ${catMeta.categoryId}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${catMeta.badgeBg} ${catMeta.badgeText} ${catMeta.badgeBorder}`}
+                    >
+                      {catMeta.shortLabel}
+                    </span>
+                    <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         session.status === 'completed'
                           ? 'bg-[#EEF4FB] text-[#0F2744]'
@@ -272,7 +318,9 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                       {session.status === 'completed' ? 'Selesai' : session.status === 'scheduled' ? 'Terjadwal' : 'Dibatalkan'}
                     </span>
                     <span className="text-xs text-gray-500 font-medium">
-                      {session.teamId === 'all' ? 'Semua Tim Akademi' : (team?.name || session.teamId)}
+                      {catMeta.category === 'LEGACY'
+                        ? (session.teamId === 'all' ? 'Semua Tim Akademi' : (team?.name || session.teamId))
+                        : catMeta.birthYearLabel}
                     </span>
                   </div>
 
@@ -308,12 +356,18 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
 
                 {/* Right: Quick Attendance & Load Action Buttons */}
                 <div className="flex flex-col sm:flex-row md:flex-col items-end justify-between gap-3 border-t md:border-t-0 pt-3 md:pt-0 border-gray-100">
-                  <div className="flex items-center space-x-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs cfa-tabular">
                     <span className="text-gray-500 text-[11px]">
                       Presensi:{' '}
                       <strong className="text-[#0F2744] font-bold">
                         {presentCount} Hadir
                       </strong>
+                      {excusedOrSickCount > 0 && (
+                        <span className="text-[#1D4E89] font-semibold"> · {excusedOrSickCount} I/S</span>
+                      )}
+                      {absentCount > 0 && (
+                        <span className="text-rose-700 font-semibold"> · {absentCount} Absen</span>
+                      )}
                     </span>
                     <span className="text-gray-300">•</span>
                     <span className="text-gray-500 text-[11px]">

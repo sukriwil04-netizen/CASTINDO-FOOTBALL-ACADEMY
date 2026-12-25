@@ -31,6 +31,7 @@ import {
   AttendanceStatus,
   CoachAttendanceRecord,
   CoachAttendanceStatus,
+  PlayerCategory,
 } from '../types/database.ts';
 import { useData } from '../context/DataContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -56,6 +57,15 @@ import {
   playerMatchesAttendanceSearch,
   resolvePlayerBirthYear,
 } from '../utils/playerPositionGroups.ts';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  getExplicitPlayerCategory,
+  getPlayersForTrainingSession,
+  getSessionCategoryDisplayMeta,
+  resolveAttendanceRecordCategory,
+  resolveSessionCategory,
+} from '../utils/playerCategories.ts';
 import { ConfirmModal } from '../components/common/ConfirmModal.tsx';
 
 interface AttendanceViewProps {
@@ -152,7 +162,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     [teams, selectedSession]
   );
 
+  const selectedSessionCategoryMeta = useMemo(
+    () => getSessionCategoryDisplayMeta(selectedSession, sessionTeam?.name),
+    [selectedSession, sessionTeam?.name]
+  );
+
   const [showAllPlayers, setShowAllPlayers] = useState(false);
+  const [showUncategorizedList, setShowUncategorizedList] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus | 'unrecorded'>('all');
   const [positionFilter, setPositionFilter] = useState<'all' | PositionGroupKey>('all');
@@ -166,28 +182,31 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   });
   const [touchedPlayerIds, setTouchedPlayerIds] = useState<Set<string>>(() => new Set());
 
-  const sessionPlayers = useMemo(() => {
-    if (!selectedSession) return [];
+  // Reset manual override whenever switching sessions so category always auto-follows the schedule
+  useEffect(() => {
+    setShowAllPlayers(false);
+    setShowUncategorizedList(false);
+  }, [selectedSession?.id]);
 
-    const attendingPlayerIds = new Set(
-      attendanceRecords.filter((a) => a.sessionId === selectedSession.id).map((a) => a.playerId)
+  const sessionMatching = useMemo(() => {
+    return getPlayersForTrainingSession(
+      activePlayers,
+      selectedSession,
+      attendanceRecords,
+      { includeAllForAdmin: showAllPlayers && canAccessAllTeams }
     );
-
-    if (
-      (showAllPlayers && canAccessAllTeams) ||
-      !selectedSession.teamId ||
-      selectedSession.teamId === 'all'
-    ) {
-      return deduplicatePlayersById(activePlayers);
-    }
-
-    const teamFiltered = activePlayers.filter((p) => p.teamId === selectedSession.teamId);
-    const extraAttending = activePlayers.filter(
-      (p) => attendingPlayerIds.has(p.id) && p.teamId !== selectedSession.teamId
-    );
-
-    return deduplicatePlayersById([...teamFiltered, ...extraAttending]);
   }, [activePlayers, selectedSession, attendanceRecords, showAllPlayers, canAccessAllTeams]);
+
+  const sessionPlayers = useMemo(() => {
+    return deduplicatePlayersById(sessionMatching.matchedPlayers);
+  }, [sessionMatching.matchedPlayers]);
+
+  const uncategorizedPlayers = sessionMatching.uncategorizedPlayers;
+  const shouldWarnUncategorized =
+    Boolean(selectedSession) &&
+    sessionMatching.resolvedCategory !== null &&
+    sessionMatching.resolvedCategory.category !== 'ALL' &&
+    uncategorizedPlayers.length > 0;
 
   const savedAttendancePlayerIds = useMemo(() => {
     const set = new Set<string>();
@@ -385,26 +404,33 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
 
     try {
       const defaultMins = selectedSession.actualDurationMinutes || 75;
-      const recordsToSave = sessionPlayers.map((p) => {
-        const entry = formData[p.id] || {
-          status: 'present',
-          actualMinutes: defaultMins,
-          notes: '',
-        };
+      const seenPlayerIds = new Set<string>();
+      const recordsToSave = sessionPlayers
+        .filter((p) => {
+          if (!p?.id || seenPlayerIds.has(p.id)) return false;
+          seenPlayerIds.add(p.id);
+          return true;
+        })
+        .map((p) => {
+          const entry = formData[p.id] || {
+            status: 'present',
+            actualMinutes: defaultMins,
+            notes: '',
+          };
 
-        const isAbsentOrSick =
-          entry.status === 'absent' || entry.status === 'sick' || entry.status === 'excused';
-        const cleanMinutes = isAbsentOrSick
-          ? 0
-          : clampSessionMinutes(entry.actualMinutes, defaultMins);
+          const isAbsentOrSick =
+            entry.status === 'absent' || entry.status === 'sick' || entry.status === 'excused';
+          const cleanMinutes = isAbsentOrSick
+            ? 0
+            : clampSessionMinutes(entry.actualMinutes, defaultMins);
 
-        return {
-          playerId: p.id,
-          status: entry.status,
-          actualMinutes: cleanMinutes,
-          notes: (entry.notes || '').trim(),
-        };
-      });
+          return {
+            playerId: p.id,
+            status: entry.status,
+            actualMinutes: cleanMinutes,
+            notes: (entry.notes || '').trim(),
+          };
+        });
 
       await saveAttendanceBatch(selectedSession.id, recordsToSave);
       setTouchedPlayerIds(new Set(recordsToSave.map((r) => r.playerId)));
@@ -593,6 +619,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
   // Player Monthly & Daily Recap Filters (strictly player records)
   const [playerRecapMonth, setPlayerRecapMonth] = useState<string>(() => getWibNowParts().monthKey);
   const [playerRecapDate, setPlayerRecapDate] = useState<string>('');
+  const [playerRecapCategory, setPlayerRecapCategory] = useState<'all' | PlayerCategory>('all');
   const [playerRecapTeamId, setPlayerRecapTeamId] = useState<string>(
     coachScopedTeamId || selectedTeamId || 'all'
   );
@@ -602,39 +629,203 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
     [teams, coachScopedTeamId]
   );
 
-  const playerRecapSummary = useMemo(
-    () =>
-      calculatePlayerAttendanceSummary(
-        sessions,
-        attendanceRecords,
-        activePlayers,
-        coachScopedTeamId || playerRecapTeamId,
-        playerRecapMonth
-      ),
-    [sessions, attendanceRecords, activePlayers, coachScopedTeamId, playerRecapTeamId, playerRecapMonth]
-  );
+  const playerRecapScopeTeamId = coachScopedTeamId || playerRecapTeamId;
 
-  const playerMonthlyRecapRows = useMemo(
-    () =>
-      buildMonthlyPlayerRecap(
-        sessions,
-        attendanceRecords,
-        activePlayers,
-        playerRecapMonth,
-        coachScopedTeamId || playerRecapTeamId
-      ),
-    [sessions, attendanceRecords, activePlayers, playerRecapMonth, coachScopedTeamId, playerRecapTeamId]
-  );
+  const scopedRecapSessions = useMemo(() => {
+    return sessions
+      .filter((s) => {
+        if (!s || s.status === 'cancelled') return false;
+        if (playerRecapMonth && !(s.date || '').startsWith(playerRecapMonth)) return false;
+        if (playerRecapDate && s.date !== playerRecapDate) return false;
+        if (
+          playerRecapScopeTeamId !== 'all' &&
+          s.teamId !== 'all' &&
+          s.teamId !== playerRecapScopeTeamId
+        ) {
+          return false;
+        }
+        if (playerRecapCategory !== 'all') {
+          const resolved = resolveSessionCategory(s);
+          if (resolved && resolved.category !== 'ALL' && resolved.category !== playerRecapCategory) {
+            // Also include session if it actually holds attendance snapshots for that category
+            const hasMatchingAtt = attendanceRecords.some((a) => {
+              if (a.sessionId !== s.id) return false;
+              const p = activePlayers.find((pl) => pl.id === a.playerId);
+              return resolveAttendanceRecordCategory(a, p) === playerRecapCategory;
+            });
+            if (!hasMatchingAtt) return false;
+          }
+        }
+        return true;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [
+    sessions,
+    attendanceRecords,
+    activePlayers,
+    playerRecapMonth,
+    playerRecapDate,
+    playerRecapScopeTeamId,
+    playerRecapCategory,
+  ]);
+
+  const recapByCategory = useMemo(() => {
+    const monthSessionIds = new Set(
+      sessions
+        .filter(
+          (s) =>
+            s &&
+            s.status !== 'cancelled' &&
+            (!playerRecapMonth || (s.date || '').startsWith(playerRecapMonth)) &&
+            (!playerRecapDate || s.date === playerRecapDate) &&
+            (playerRecapScopeTeamId === 'all' ||
+              s.teamId === 'all' ||
+              s.teamId === playerRecapScopeTeamId)
+        )
+        .map((s) => s.id)
+    );
+
+    const playersById = new Map(activePlayers.map((p) => [p.id, p]));
+    const stats: Record<
+      PlayerCategory,
+      { present: number; late: number; excused: number; sick: number; absent: number; total: number; rate: number }
+    > = {
+      PRO: { present: 0, late: 0, excused: 0, sick: 0, absent: 0, total: 0, rate: 0 },
+      RISING: { present: 0, late: 0, excused: 0, sick: 0, absent: 0, total: 0, rate: 0 },
+      JUNIOR: { present: 0, late: 0, excused: 0, sick: 0, absent: 0, total: 0, rate: 0 },
+      BEGINNER: { present: 0, late: 0, excused: 0, sick: 0, absent: 0, total: 0, rate: 0 },
+    };
+
+    attendanceRecords.forEach((rec) => {
+      if (!rec || !monthSessionIds.has(rec.sessionId)) return;
+      const p = playersById.get(rec.playerId);
+      const cat = resolveAttendanceRecordCategory(rec, p);
+      if (!cat) return;
+      stats[cat][rec.status] += 1;
+      stats[cat].total += 1;
+    });
+
+    PLAYER_CATEGORIES.forEach((cat) => {
+      const s = stats[cat];
+      s.rate = s.total > 0 ? Math.round(((s.present + s.late) / s.total) * 100) : 0;
+    });
+
+    return stats;
+  }, [sessions, attendanceRecords, activePlayers, playerRecapMonth, playerRecapDate, playerRecapScopeTeamId]);
+
+  const playerRecapSummary = useMemo(() => {
+    const playersById = new Map(activePlayers.map((p) => [p.id, p]));
+    const sessionIds = new Set(scopedRecapSessions.map((s) => s.id));
+    let present = 0;
+    let late = 0;
+    let excused = 0;
+    let sick = 0;
+    let absent = 0;
+
+    attendanceRecords.forEach((rec) => {
+      if (!rec || !sessionIds.has(rec.sessionId)) return;
+      const p = playersById.get(rec.playerId);
+      if (playerRecapScopeTeamId !== 'all' && p && p.teamId !== playerRecapScopeTeamId) return;
+      if (playerRecapCategory !== 'all') {
+        const recCat = resolveAttendanceRecordCategory(rec, p);
+        if (recCat !== playerRecapCategory) return;
+      }
+      if (rec.status === 'present') present++;
+      else if (rec.status === 'late') late++;
+      else if (rec.status === 'excused') excused++;
+      else if (rec.status === 'sick') sick++;
+      else if (rec.status === 'absent') absent++;
+    });
+
+    const totalRecords = present + late + excused + sick + absent;
+    const attendanceRate =
+      totalRecords > 0 ? Math.round(((present + late) / totalRecords) * 100) : 0;
+    return { present, late, excused, sick, absent, totalRecords, attendanceRate };
+  }, [scopedRecapSessions, attendanceRecords, activePlayers, playerRecapScopeTeamId, playerRecapCategory]);
+
+  const playerMonthlyRecapRows = useMemo(() => {
+    const baseRows = buildMonthlyPlayerRecap(
+      sessions,
+      attendanceRecords,
+      activePlayers,
+      playerRecapMonth,
+      playerRecapScopeTeamId
+    );
+    const sessionIds = new Set(scopedRecapSessions.map((s) => s.id));
+
+    return baseRows
+      .map((row) => {
+        // Compute historical category stats strictly using saved snapshots when filtered
+        const recs = attendanceRecords.filter(
+          (r) => r.playerId === row.player.id && sessionIds.has(r.sessionId)
+        );
+        const filteredRecs =
+          playerRecapCategory === 'all'
+            ? recs
+            : recs.filter(
+                (r) => resolveAttendanceRecordCategory(r, row.player) === playerRecapCategory
+              );
+        const explicitCat = getExplicitPlayerCategory(row.player);
+        const hasCatMatch =
+          playerRecapCategory === 'all' ||
+          explicitCat === playerRecapCategory ||
+          filteredRecs.length > 0;
+        if (!hasCatMatch) return null;
+
+        if (playerRecapCategory === 'all' && !playerRecapDate) {
+          return {
+            ...row,
+            categoryLabel: explicitCat,
+          };
+        }
+
+        let present = 0;
+        let late = 0;
+        let excused = 0;
+        let sick = 0;
+        let absent = 0;
+        let totalMinutes = 0;
+        filteredRecs.forEach((r) => {
+          totalMinutes += Number(r.actualMinutes) || 0;
+          if (r.status === 'present') present++;
+          else if (r.status === 'late') late++;
+          else if (r.status === 'excused') excused++;
+          else if (r.status === 'sick') sick++;
+          else if (r.status === 'absent') absent++;
+        });
+        const total = filteredRecs.length;
+        const percentage = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+        return {
+          player: row.player,
+          present,
+          late,
+          excused,
+          sick,
+          absent,
+          total,
+          totalMinutes,
+          percentage,
+          categoryLabel:
+            playerRecapCategory !== 'all' ? playerRecapCategory : explicitCat,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .sort((a, b) => b.percentage - a.percentage || a.player.fullName.localeCompare(b.player.fullName));
+  }, [
+    sessions,
+    attendanceRecords,
+    activePlayers,
+    playerRecapMonth,
+    playerRecapDate,
+    playerRecapScopeTeamId,
+    playerRecapCategory,
+    scopedRecapSessions,
+  ]);
 
   const playerDailySessionsList = useMemo(() => {
     if (!playerRecapDate) return [];
-    const teamScope = coachScopedTeamId || playerRecapTeamId;
-    return sessions.filter(
-      (s) =>
-        s.date === playerRecapDate &&
-        (teamScope === 'all' || s.teamId === teamScope)
-    );
-  }, [sessions, playerRecapDate, coachScopedTeamId, playerRecapTeamId]);
+    return scopedRecapSessions.filter((s) => s.date === playerRecapDate);
+  }, [scopedRecapSessions, playerRecapDate]);
 
   // ==========================================
   // B. COACH ATTENDANCE MODULE STATE (STRICTLY SEPARATED)
@@ -976,11 +1167,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                       }}
                       className="w-full sm:w-auto min-w-72 px-3.5 py-2 text-xs font-bold text-[#0F2744] bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden"
                     >
-                      {availableSessions.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {formatIndonesianDate(s.date)} — {s.focus} ({s.time}) [{s.id}]
-                        </option>
-                      ))}
+                      {availableSessions.map((s) => {
+                        const sTeam = teams.find((t) => t.id === s.teamId);
+                        const sCat = getSessionCategoryDisplayMeta(s, sTeam?.name);
+                        return (
+                          <option key={s.id} value={s.id}>
+                            [{sCat.shortLabel}] {formatIndonesianDate(s.date)} — {s.focus} ({s.time})
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -1027,11 +1222,23 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 {selectedSession && (
                   <div className="mt-4 pt-3.5 border-t border-[#DCE4EE] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-[#475D78]">
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      <span>
-                        Tim:{' '}
-                        <strong className="text-[#1D4E89] font-bold">
-                          {sessionTeam?.name || 'Seluruh Tim'}
-                        </strong>
+                      <span
+                        title={`Kategori otomatis mengikuti jadwal (ID: ${selectedSessionCategoryMeta.categoryId})`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-extrabold tracking-wider border ${selectedSessionCategoryMeta.badgeBg} ${selectedSessionCategoryMeta.badgeText} ${selectedSessionCategoryMeta.badgeBorder}`}
+                      >
+                        <span>{selectedSessionCategoryMeta.shortLabel}</span>
+                        {selectedSessionCategoryMeta.category !== 'LEGACY' &&
+                          selectedSessionCategoryMeta.category !== 'ALL' && (
+                            <span className="font-mono text-[10px] opacity-80">
+                              ({selectedSessionCategoryMeta.birthYearLabel})
+                            </span>
+                          )}
+                      </span>
+                      <span className="text-[11px] text-[#475D78]">
+                        Kategori otomatis dari jadwal ·{' '}
+                        <span className="font-mono font-semibold text-[#0F2744]">
+                          {selectedSessionCategoryMeta.categoryId}
+                        </span>
                       </span>
                       <span>·</span>
                       <span>
@@ -1067,6 +1274,56 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                   </div>
                 )}
               </div>
+
+              {shouldWarnUncategorized && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-950 text-xs space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold">
+                          Peringatan: {uncategorizedPlayers.length} atlet aktif belum memiliki kategori pada profilnya
+                        </p>
+                        <p className="text-[11px] text-amber-800 mt-0.5">
+                          Sesuai aturan integrasi, atlet tanpa kategori tidak dimasukkan otomatis ke kelompok{' '}
+                          <strong>{selectedSessionCategoryMeta.shortLabel}</strong>. Tetapkan kategori mereka di menu Database Pemain terlebih dahulu.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowUncategorizedList((prev) => !prev)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] cursor-pointer shrink-0"
+                    >
+                      {showUncategorizedList ? 'Sembunyikan Daftar' : 'Lihat Daftar'}
+                    </button>
+                  </div>
+                  {showUncategorizedList && (
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-amber-200/80">
+                      {uncategorizedPlayers.map((up) => (
+                        <span
+                          key={up.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-amber-200 text-[11px] font-medium text-amber-950"
+                        >
+                          <span className="font-semibold">{up.fullName}</span>
+                          <span className="font-mono text-[10px] text-amber-700">
+                            ({up.birthYear || '-'})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedSession && sessionMatching.extraRecordedCount > 0 && (
+                <div className="px-3.5 py-2.5 bg-[#EEF4FB] border border-[#C7D8EC] rounded-xl text-[#0F2744] text-[11px] flex items-center gap-2">
+                  <CalendarCheck className="w-3.5 h-3.5 text-[#1D4E89] shrink-0" />
+                  <span>
+                    Menampilkan <strong>{sessionMatching.extraRecordedCount}</strong> atlet tambahan dari riwayat presensi sesi ini yang telah tersimpan sebelumnya. Perubahan kategori saat ini tidak menghapus riwayat tersebut.
+                  </span>
+                </div>
+              )}
 
               {isSaved && (
                 <div className="p-3.5 bg-[#EEF4FB] border border-[#C7D8EC] text-[#0F2744] text-xs font-bold rounded-xl flex items-center justify-between gap-2">
@@ -1573,6 +1830,32 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                                           </div>
                                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#475D78]">
                                             <span className="font-mono">{player.id}</span>
+                                            {(() => {
+                                              const savedRec = attendanceRecords.find(
+                                                (a) =>
+                                                  a.sessionId === selectedSession.id &&
+                                                  a.playerId === player.id
+                                              );
+                                              const rowCat = resolveAttendanceRecordCategory(
+                                                savedRec,
+                                                player
+                                              );
+                                              if (!rowCat) {
+                                                return (
+                                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9px] font-bold">
+                                                    Tanpa Kategori
+                                                  </span>
+                                                );
+                                              }
+                                              const cMeta = PLAYER_CATEGORY_META[rowCat];
+                                              return (
+                                                <span
+                                                  className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider ${cMeta.badgeBg} ${cMeta.badgeText} ${cMeta.badgeBorder}`}
+                                                >
+                                                  {cMeta.label}
+                                                </span>
+                                              );
+                                            })()}
                                             <span>·</span>
                                             <span>{player.primaryPosition || 'Belum diisi'}</span>
                                             {birthYr && (
@@ -1791,6 +2074,26 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-[#475D78] mb-1">
+                    Kategori Kelompok Pemain
+                  </label>
+                  <select
+                    aria-label="Filter kategori kelompok rekap"
+                    value={playerRecapCategory}
+                    onChange={(e) =>
+                      setPlayerRecapCategory(e.target.value as 'all' | PlayerCategory)
+                    }
+                    className="px-3 py-1.5 bg-[#F5F7FA] border border-[#DCE4EE] rounded-xl font-bold text-[#0F2744]"
+                  >
+                    <option value="all">Semua Kategori</option>
+                    {PLAYER_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat} ({PLAYER_CATEGORY_META[cat].birthYearLabel})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#475D78] mb-1">
                     Kelompok Usia / Tim
                   </label>
                   <select
@@ -1809,11 +2112,88 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 </div>
               </div>
 
+              {/* 4-Category Attendance Recap Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {PLAYER_CATEGORIES.map((cat) => {
+                  const meta = PLAYER_CATEGORY_META[cat];
+                  const stat = recapByCategory[cat];
+                  const isActive = playerRecapCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() =>
+                        setPlayerRecapCategory((prev) => (prev === cat ? 'all' : cat))
+                      }
+                      aria-pressed={isActive}
+                      className={`relative overflow-hidden rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#0F2744] border-[#0F2744] text-white'
+                          : 'bg-white border-[#DCE4EE] hover:border-[#1D4E89] text-[#0F2744]'
+                      }`}
+                    >
+                      <div
+                        className={`absolute inset-x-0 top-0 h-1 ${
+                          isActive ? 'bg-amber-400' : meta.accentBar
+                        }`}
+                      />
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${
+                              isActive
+                                ? `${meta.onDarkBg} ${meta.onDarkText} ${meta.onDarkBorder}`
+                                : `${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`
+                            }`}
+                          >
+                            {meta.label}
+                          </span>
+                          <div
+                            className={`text-[10px] mt-1 font-medium ${
+                              isActive ? 'text-[#DCE8F8]' : 'text-[#627D98]'
+                            }`}
+                          >
+                            Kelahiran {meta.birthYearLabel}
+                          </div>
+                        </div>
+                        <div className="text-right cfa-tabular">
+                          <div className="font-display text-2xl font-extrabold leading-none">
+                            {stat.rate}%
+                          </div>
+                          <div
+                            className={`text-[10px] mt-0.5 ${
+                              isActive ? 'text-[#BFDBFE]' : 'text-[#627D98]'
+                            }`}
+                          >
+                            {stat.total} catatan
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`mt-2.5 pt-2 border-t text-[10px] flex flex-wrap gap-x-2 gap-y-0.5 cfa-tabular font-semibold ${
+                          isActive
+                            ? 'border-white/15 text-[#DCE8F8]'
+                            : 'border-[#E6ECF3] text-[#475D78]'
+                        }`}
+                      >
+                        <span>H:{stat.present}</span>
+                        <span>T:{stat.late}</span>
+                        <span>I:{stat.excused}</span>
+                        <span>S:{stat.sick}</span>
+                        <span className={isActive ? 'text-rose-200' : 'text-rose-700'}>
+                          A:{stat.absent}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Player KPI Row (Strictly Player Stats) */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
                 <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
                   <div className="text-[11px] font-bold uppercase text-[#475D78]">
-                    Kehadiran Pemain
+                    Kehadiran
                   </div>
                   <div className="font-display text-2xl font-extrabold text-[#0F2744] cfa-tabular mt-1">
                     {playerRecapSummary.attendanceRate}%
@@ -1821,23 +2201,29 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 </div>
                 <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
                   <div className="text-[11px] font-bold uppercase text-[#475D78]">Hadir</div>
-                  <div className="font-display text-2xl font-extrabold text-[#1D4E89] cfa-tabular mt-1">
+                  <div className="font-display text-2xl font-extrabold text-emerald-700 cfa-tabular mt-1">
                     {playerRecapSummary.present}
                   </div>
                 </div>
                 <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
                   <div className="text-[11px] font-bold uppercase text-[#475D78]">Terlambat</div>
-                  <div className="font-display text-2xl font-extrabold text-[#1D4E89] cfa-tabular mt-1">
+                  <div className="font-display text-2xl font-extrabold text-amber-700 cfa-tabular mt-1">
                     {playerRecapSummary.late}
                   </div>
                 </div>
                 <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
-                  <div className="text-[11px] font-bold uppercase text-[#475D78]">Izin / Sakit</div>
-                  <div className="font-display text-2xl font-extrabold text-[#1D4E89] cfa-tabular mt-1">
-                    {playerRecapSummary.excused + playerRecapSummary.sick}
+                  <div className="text-[11px] font-bold uppercase text-[#475D78]">Izin</div>
+                  <div className="font-display text-2xl font-extrabold text-blue-700 cfa-tabular mt-1">
+                    {playerRecapSummary.excused}
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4 col-span-2 sm:col-span-1">
+                <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
+                  <div className="text-[11px] font-bold uppercase text-[#475D78]">Sakit</div>
+                  <div className="font-display text-2xl font-extrabold text-purple-700 cfa-tabular mt-1">
+                    {playerRecapSummary.sick}
+                  </div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4">
                   <div className="text-[11px] font-bold uppercase text-[#475D78]">Tidak Hadir</div>
                   <div className="font-display text-2xl font-extrabold text-rose-700 cfa-tabular mt-1">
                     {playerRecapSummary.absent}
@@ -1845,51 +2231,110 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                 </div>
               </div>
 
-              {/* Optional Daily Session Breakdown */}
-              {playerRecapDate && (
-                <div className="bg-white rounded-2xl border border-[#DCE4EE] p-4 sm:p-5 space-y-3">
-                  <h3 className="font-display text-sm font-extrabold text-[#0F2744]">
-                    Rekap Harian Tanggal {formatIndonesianDate(playerRecapDate, 'full')}
-                  </h3>
-                  {playerDailySessionsList.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {playerDailySessionsList.map((ses) => {
-                        const recs = attendanceRecords.filter((a) => a.sessionId === ses.id);
-                        const had = recs.filter(
-                          (r) => r.status === 'present' || r.status === 'late'
-                        ).length;
-                        return (
-                          <div
-                            key={ses.id}
-                            className="p-3.5 rounded-xl bg-[#F5F7FA] border border-[#DCE4EE] text-xs space-y-1.5"
-                          >
-                            <div className="flex justify-between font-bold text-[#0F2744]">
-                              <span>{ses.focus}</span>
-                              <span className="text-[#1D4E89] cfa-tabular">{ses.time}</span>
-                            </div>
-                            <div className="text-[#475D78] cfa-tabular">
-                              Lokasi: {ses.location || 'Lapangan Utama Castindo'} · Hadir:{' '}
-                              <strong className="text-[#0F2744]">{had}</strong> dari {recs.length}{' '}
-                              tercatat
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-[#475D78]">
-                      Tidak ada sesi latihan pada tanggal tersebut.
-                    </p>
-                  )}
+              {/* Riwayat Presensi Berdasarkan Tanggal & Sesi Latihan */}
+              <div className="bg-white rounded-2xl border border-[#DCE4EE] overflow-hidden">
+                <div className="px-4 py-3 bg-[#F5F7FA] border-b border-[#DCE4EE] flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#0F2744]">
+                  <span>
+                    Riwayat Presensi Berdasarkan Tanggal & Sesi{' '}
+                    {playerRecapDate
+                      ? `(${formatIndonesianDate(playerRecapDate, 'full')})`
+                      : `(${playerRecapMonth})`}
+                  </span>
+                  <span className="cfa-tabular text-[#475D78]">
+                    {scopedRecapSessions.length} Sesi
+                  </span>
                 </div>
-              )}
+                {scopedRecapSessions.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#F5F7FA] text-[#475D78] border-b border-[#DCE4EE]">
+                        <tr>
+                          <th className="py-2.5 px-4 font-bold">Tanggal & Jam</th>
+                          <th className="py-2.5 px-3 font-bold">Sesi / Fokus</th>
+                          <th className="py-2.5 px-3 font-bold">Kategori</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Hadir</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Izin</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Sakit</th>
+                          <th className="py-2.5 px-3 font-bold text-right">Absen</th>
+                          <th className="py-2.5 px-4 font-bold text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#DCE4EE]">
+                        {scopedRecapSessions.map((ses) => {
+                          const sTeam = teams.find((t) => t.id === ses.teamId);
+                          const sCat = getSessionCategoryDisplayMeta(ses, sTeam?.name);
+                          const recs = attendanceRecords.filter((a) => a.sessionId === ses.id);
+                          const hCount = recs.filter(
+                            (r) => r.status === 'present' || r.status === 'late'
+                          ).length;
+                          const iCount = recs.filter((r) => r.status === 'excused').length;
+                          const sCount = recs.filter((r) => r.status === 'sick').length;
+                          const aCount = recs.filter((r) => r.status === 'absent').length;
+                          return (
+                            <tr key={ses.id} className="hover:bg-[#F5F7FA]">
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <div className="font-bold text-[#0F2744]">
+                                  {formatIndonesianDate(ses.date)}
+                                </div>
+                                <div className="text-[11px] text-[#627D98]">{ses.time}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-[#0F2744]">{ses.focus}</div>
+                                <div className="text-[10px] font-mono text-[#627D98]">{ses.id}</div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${sCat.badgeBg} ${sCat.badgeText} ${sCat.badgeBorder}`}
+                                >
+                                  {sCat.shortLabel}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-right cfa-tabular font-bold text-emerald-700">
+                                {hCount}
+                              </td>
+                              <td className="py-2.5 px-3 text-right cfa-tabular text-blue-700">
+                                {iCount}
+                              </td>
+                              <td className="py-2.5 px-3 text-right cfa-tabular text-purple-700">
+                                {sCount}
+                              </td>
+                              <td className="py-2.5 px-3 text-right cfa-tabular font-bold text-rose-700">
+                                {aCount}
+                              </td>
+                              <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedSessionId(ses.id);
+                                    setPlayerSubTab('input');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#EEF4FB] hover:bg-[#DCE9F7] text-[#1D4E89] font-bold text-[11px] cursor-pointer"
+                                >
+                                  Buka Presensi
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="p-5 text-center text-xs text-[#475D78]">
+                    Tidak ada sesi latihan yang cocok dengan filter periode dan kategori saat ini.
+                  </p>
+                )}
+              </div>
 
               {/* Monthly Per-Player Recap Table */}
               <div className="bg-white rounded-2xl border border-[#DCE4EE] overflow-hidden">
                 <div className="px-4 py-3 bg-[#F5F7FA] border-b border-[#DCE4EE] flex items-center justify-between text-xs font-bold text-[#0F2744]">
-                  <span>Rekap Kehadiran Bulanan Per Pemain ({playerRecapMonth})</span>
+                  <span>
+                    Rekap Kehadiran Bulanan Per Pemain ({playerRecapMonth})
+                    {playerRecapCategory !== 'all' ? ` · Kategori ${playerRecapCategory}` : ''}
+                  </span>
                   <span className="cfa-tabular text-[#475D78]">
-                    {playerMonthlyRecapRows.length} Atlet Aktif
+                    {playerMonthlyRecapRows.length} Atlet
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -1897,10 +2342,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                     <thead className="bg-[#F5F7FA] text-[#475D78] border-b border-[#DCE4EE]">
                       <tr>
                         <th className="py-2.5 px-4 font-bold">Pemain</th>
-                        <th className="py-2.5 px-3 font-bold">Kelompok Tim</th>
+                        <th className="py-2.5 px-3 font-bold">Kategori</th>
                         <th className="py-2.5 px-3 font-bold text-right">Hadir</th>
                         <th className="py-2.5 px-3 font-bold text-right">Terlambat</th>
-                        <th className="py-2.5 px-3 font-bold text-right">Izin/Sakit</th>
+                        <th className="py-2.5 px-3 font-bold text-right">Izin</th>
+                        <th className="py-2.5 px-3 font-bold text-right">Sakit</th>
                         <th className="py-2.5 px-3 font-bold text-right">Absen</th>
                         <th className="py-2.5 px-3 font-bold text-right">Menit</th>
                         <th className="py-2.5 px-4 font-bold text-right">% Kehadiran</th>
@@ -1908,8 +2354,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                     </thead>
                     <tbody className="divide-y divide-[#DCE4EE]">
                       {playerMonthlyRecapRows.map((row) => {
-                        const teamLabel =
-                          teams.find((t) => t.id === row.player.teamId)?.name || row.player.teamId;
+                        const rowCat = row.categoryLabel;
+                        const rowCatMeta = rowCat ? PLAYER_CATEGORY_META[rowCat] : null;
                         return (
                           <tr key={row.player.id} className="hover:bg-[#F5F7FA]">
                             <td className="py-2.5 px-4 font-bold text-[#0F2744]">
@@ -1918,15 +2364,30 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialSessionId
                                 ({row.player.id})
                               </span>
                             </td>
-                            <td className="py-2.5 px-3 text-[#475D78]">{teamLabel}</td>
-                            <td className="py-2.5 px-3 text-right cfa-tabular font-semibold text-[#1D4E89]">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {rowCatMeta ? (
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider border ${rowCatMeta.badgeBg} ${rowCatMeta.badgeText} ${rowCatMeta.badgeBorder}`}
+                                >
+                                  {rowCatMeta.label}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  Belum Diatur
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right cfa-tabular font-semibold text-emerald-700">
                               {row.present}
                             </td>
-                            <td className="py-2.5 px-3 text-right cfa-tabular font-semibold text-[#1D4E89]">
+                            <td className="py-2.5 px-3 text-right cfa-tabular font-semibold text-amber-700">
                               {row.late}
                             </td>
-                            <td className="py-2.5 px-3 text-right cfa-tabular text-[#1D4E89]">
-                              {row.excused + row.sick}
+                            <td className="py-2.5 px-3 text-right cfa-tabular text-blue-700">
+                              {row.excused}
+                            </td>
+                            <td className="py-2.5 px-3 text-right cfa-tabular text-purple-700">
+                              {row.sick}
                             </td>
                             <td className="py-2.5 px-3 text-right cfa-tabular font-semibold text-rose-700">
                               {row.absent}

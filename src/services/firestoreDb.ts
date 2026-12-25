@@ -60,6 +60,14 @@ import { DEFAULT_MOTOR_TESTS, DEFAULT_TEAMS, createEmptyDatabase } from '../util
 import { calculateAgeGroup } from '../utils/ageGroup.ts';
 import { clampSessionMinutes, normalizeBirthYear } from '../utils/formatters.ts';
 import { getWibNowParts, normalizeDateIso } from '../utils/academyAnalytics.ts';
+import {
+  getExplicitPlayerCategory,
+  getPlayerCategoryId,
+  getSessionCategoryId,
+  isValidSessionCategory,
+  isValidSessionCategoryId,
+  resolveSessionCategory,
+} from '../utils/playerCategories.ts';
 
 export const MASTER_ADMIN_EMAIL = 'sukriwil04@gmail.com';
 export const MASTER_ADMIN_NAME = 'Mohammad Wildan Kemal Pasha';
@@ -2102,12 +2110,23 @@ export const firestoreDb = {
   // --- Sessions ---
   async saveSession(s: Partial<TrainingSession>, id?: string): Promise<TrainingSession> {
     const sessionId = id ? sanitizeId(id) : makeSafeId('SES');
+    const resolvedCategory = resolveSessionCategory({
+      playerCategory: isValidSessionCategory(s.playerCategory) ? s.playerCategory : undefined,
+      playerCategoryId: isValidSessionCategoryId(s.playerCategoryId) ? s.playerCategoryId : undefined,
+      teamId: s.teamId || 'all',
+    });
     const payload = cleanObject(
       {
         id: sessionId,
         date: normalizeDateIso(s.date) || getWibNowParts().dateIso,
         time: s.time || '16:00 - 17:30',
         teamId: s.teamId || 'all',
+        ...(resolvedCategory
+          ? {
+              playerCategory: resolvedCategory.category,
+              playerCategoryId: resolvedCategory.categoryId,
+            }
+          : {}),
         coachName: s.coachName || 'Pelatih CFA',
         focus: s.focus || 'Koordinasi & Keterampilan Gerak',
         objective: s.objective || '',
@@ -2125,6 +2144,8 @@ export const firestoreDb = {
         'date',
         'time',
         'teamId',
+        'playerCategory',
+        'playerCategoryId',
         'coachName',
         'focus',
         'objective',
@@ -2142,6 +2163,8 @@ export const firestoreDb = {
         date: 32,
         time: 40,
         teamId: 64,
+        playerCategory: 24,
+        playerCategoryId: 32,
         coachName: 120,
         focus: 120,
         objective: 400,
@@ -2183,15 +2206,58 @@ export const firestoreDb = {
       actualMinutes: number;
       notes?: string;
     }>,
-    players: Player[]
+    players: Player[],
+    sessionContext?: Pick<TrainingSession, 'id' | 'teamId' | 'playerCategory' | 'playerCategoryId'> | null,
+    existingAttendance?: AttendanceRecord[]
   ): Promise<void> {
     try {
-      const batchItems = records.map((r) => {
+      // Deduplicate by playerId so duplicate attendance for the same player & session is prevented
+      const dedupedByPlayer = new Map<
+        string,
+        {
+          playerId: string;
+          status: AttendanceRecord['status'];
+          actualMinutes: number;
+          notes?: string;
+        }
+      >();
+      for (const r of records) {
+        if (r && r.playerId) {
+          dedupedByPlayer.set(r.playerId, r);
+        }
+      }
+
+      const existingByPlayer = new Map<string, AttendanceRecord>();
+      (existingAttendance || []).forEach((rec) => {
+        if (rec && rec.sessionId === sessionId && rec.playerId) {
+          existingByPlayer.set(rec.playerId, rec);
+        }
+      });
+
+      const resolvedSessionCat = sessionContext ? resolveSessionCategory(sessionContext) : null;
+
+      const batchItems = Array.from(dedupedByPlayer.values()).map((r) => {
         const docId = sanitizeId(`att-${sessionId}-${r.playerId}`);
         const player = players.find((p) => p.id === r.playerId);
-        const parentId = player?.parentId || '';
+        const existing = existingByPlayer.get(r.playerId);
+        const parentId = player?.parentId || existing?.parentId || '';
         const guardianIds = getPlayerGuardianIds(player);
-        const teamId = player?.teamId || '';
+        const resolvedGuardianIds =
+          guardianIds.length > 0 ? guardianIds : existing?.guardianIds || [];
+        const teamId = existing?.teamId || player?.teamId || '';
+
+        // Preserve historical category snapshot if this attendance record was saved earlier
+        const explicitPlayerCat = getExplicitPlayerCategory(player);
+        const snapshotPlayerCategory = existing?.playerCategory || explicitPlayerCat || undefined;
+        const snapshotPlayerCategoryId =
+          existing?.playerCategoryId ||
+          (snapshotPlayerCategory ? getPlayerCategoryId(snapshotPlayerCategory) : undefined);
+        const snapshotSessionCategory =
+          existing?.sessionCategory || resolvedSessionCat?.category || undefined;
+        const snapshotSessionCategoryId =
+          existing?.sessionCategoryId ||
+          (snapshotSessionCategory ? getSessionCategoryId(snapshotSessionCategory) : undefined);
+
         return {
           id: docId,
           payload: {
@@ -2199,8 +2265,12 @@ export const firestoreDb = {
             sessionId: truncateStr(sessionId, 128),
             playerId: truncateStr(r.playerId, 128),
             ...(teamId ? { teamId: truncateStr(teamId, 64) } : {}),
+            ...(snapshotPlayerCategory ? { playerCategory: snapshotPlayerCategory } : {}),
+            ...(snapshotPlayerCategoryId ? { playerCategoryId: snapshotPlayerCategoryId } : {}),
+            ...(snapshotSessionCategory ? { sessionCategory: snapshotSessionCategory } : {}),
+            ...(snapshotSessionCategoryId ? { sessionCategoryId: snapshotSessionCategoryId } : {}),
             ...(parentId ? { parentId: truncateStr(parentId, 128) } : {}),
-            ...(guardianIds.length > 0 ? { guardianIds } : {}),
+            ...(resolvedGuardianIds.length > 0 ? { guardianIds: resolvedGuardianIds } : {}),
             status: r.status,
             actualMinutes: clampSessionMinutes(r.actualMinutes, 0),
             notes: truncateStr(r.notes || '', 400),

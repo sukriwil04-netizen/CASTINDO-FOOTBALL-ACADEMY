@@ -1,6 +1,28 @@
-import type { Player, PlayerCategory } from '../types/database.ts';
+import type {
+  AttendanceRecord,
+  Player,
+  PlayerCategory,
+  PlayerCategoryId,
+  TrainingSession,
+  TrainingSessionCategory,
+  TrainingSessionCategoryId,
+} from '../types/database.ts';
 
 export const PLAYER_CATEGORIES: PlayerCategory[] = ['PRO', 'RISING', 'JUNIOR', 'BEGINNER'];
+
+export const PLAYER_CATEGORY_ID_MAP: Record<PlayerCategory, PlayerCategoryId> = {
+  PRO: 'CAT-PRO',
+  RISING: 'CAT-RISING',
+  JUNIOR: 'CAT-JUNIOR',
+  BEGINNER: 'CAT-BEGINNER',
+};
+
+export const ID_TO_PLAYER_CATEGORY_MAP: Record<PlayerCategoryId, PlayerCategory> = {
+  'CAT-PRO': 'PRO',
+  'CAT-RISING': 'RISING',
+  'CAT-JUNIOR': 'JUNIOR',
+  'CAT-BEGINNER': 'BEGINNER',
+};
 
 export interface PlayerCategoryMeta {
   id: PlayerCategory;
@@ -178,3 +200,269 @@ export function countPlayersByCategory(
   }
   return counts;
 }
+
+export function isValidPlayerCategoryId(value: unknown): value is PlayerCategoryId {
+  return (
+    value === 'CAT-PRO' ||
+    value === 'CAT-RISING' ||
+    value === 'CAT-JUNIOR' ||
+    value === 'CAT-BEGINNER'
+  );
+}
+
+export function isValidSessionCategory(value: unknown): value is TrainingSessionCategory {
+  return value === 'ALL' || isValidPlayerCategory(value);
+}
+
+export function isValidSessionCategoryId(value: unknown): value is TrainingSessionCategoryId {
+  return value === 'ALL' || isValidPlayerCategoryId(value);
+}
+
+export function getPlayerCategoryId(category: PlayerCategory): PlayerCategoryId {
+  return PLAYER_CATEGORY_ID_MAP[category];
+}
+
+export function getSessionCategoryId(
+  category: TrainingSessionCategory
+): TrainingSessionCategoryId {
+  if (category === 'ALL') return 'ALL';
+  return PLAYER_CATEGORY_ID_MAP[category];
+}
+
+export function getCategoryFromId(
+  id: string | undefined | null
+): TrainingSessionCategory | null {
+  if (!id) return null;
+  if (id === 'ALL') return 'ALL';
+  if (isValidPlayerCategoryId(id)) return ID_TO_PLAYER_CATEGORY_MAP[id];
+  return null;
+}
+
+/**
+ * STRICT explicit category check for schedule & attendance integration.
+ * Never auto-infers from birth year so uncategorized players are surfaced
+ * with a warning instead of silently placed into another group.
+ */
+export function getExplicitPlayerCategory(
+  player: Pick<Player, 'playerCategory'> | null | undefined
+): PlayerCategory | null {
+  if (!player) return null;
+  return isValidPlayerCategory(player.playerCategory) ? player.playerCategory : null;
+}
+
+/**
+ * Resolves the canonical category and ID of a training session.
+ * Prefers `playerCategoryId` as the primary relational reference, then `playerCategory`.
+ * Returns null for legacy sessions created before category integration.
+ */
+export function resolveSessionCategory(
+  session: Pick<TrainingSession, 'playerCategory' | 'playerCategoryId' | 'teamId'> | null | undefined
+): {
+  category: TrainingSessionCategory;
+  categoryId: TrainingSessionCategoryId;
+  isLegacy: boolean;
+} | null {
+  if (!session) return null;
+  const fromId = getCategoryFromId(session.playerCategoryId);
+  if (fromId) {
+    return {
+      category: fromId,
+      categoryId: getSessionCategoryId(fromId),
+      isLegacy: false,
+    };
+  }
+  if (isValidSessionCategory(session.playerCategory)) {
+    return {
+      category: session.playerCategory,
+      categoryId: getSessionCategoryId(session.playerCategory),
+      isLegacy: false,
+    };
+  }
+  return null;
+}
+
+export interface SessionCategoryDisplayMeta {
+  category: TrainingSessionCategory | 'LEGACY';
+  categoryId: TrainingSessionCategoryId | 'LEGACY';
+  label: string;
+  shortLabel: string;
+  birthYearLabel: string;
+  badgeBg: string;
+  badgeText: string;
+  badgeBorder: string;
+  onDarkBg: string;
+  onDarkText: string;
+  onDarkBorder: string;
+}
+
+export function getSessionCategoryDisplayMeta(
+  session: Pick<TrainingSession, 'playerCategory' | 'playerCategoryId' | 'teamId'> | null | undefined,
+  legacyTeamName?: string
+): SessionCategoryDisplayMeta {
+  const resolved = resolveSessionCategory(session);
+  if (resolved && resolved.category !== 'ALL') {
+    const meta = PLAYER_CATEGORY_META[resolved.category];
+    return {
+      category: resolved.category,
+      categoryId: resolved.categoryId,
+      label: `${meta.label} (Kelahiran ${meta.birthYearLabel})`,
+      shortLabel: meta.label,
+      birthYearLabel: meta.birthYearLabel,
+      badgeBg: meta.badgeBg,
+      badgeText: meta.badgeText,
+      badgeBorder: meta.badgeBorder,
+      onDarkBg: meta.onDarkBg,
+      onDarkText: meta.onDarkText,
+      onDarkBorder: meta.onDarkBorder,
+    };
+  }
+  if (resolved && resolved.category === 'ALL') {
+    return {
+      category: 'ALL',
+      categoryId: 'ALL',
+      label: 'Semua Kelompok (Seluruh Akademi)',
+      shortLabel: 'SEMUA KELOMPOK',
+      birthYearLabel: 'Seluruh Akademi',
+      badgeBg: 'bg-slate-100',
+      badgeText: 'text-[#0F2744]',
+      badgeBorder: 'border-slate-300',
+      onDarkBg: 'bg-white/15',
+      onDarkText: 'text-white',
+      onDarkBorder: 'border-white/30',
+    };
+  }
+  const fallbackName =
+    session?.teamId === 'all'
+      ? 'Semua Kelompok (Legacy)'
+      : legacyTeamName || session?.teamId || 'Belum Ditetapkan';
+  return {
+    category: 'LEGACY',
+    categoryId: 'LEGACY',
+    label: fallbackName,
+    shortLabel: session?.teamId === 'all' ? 'SEMUA TIM' : fallbackName,
+    birthYearLabel: 'Sesi Lama',
+    badgeBg: 'bg-amber-50',
+    badgeText: 'text-amber-900',
+    badgeBorder: 'border-amber-200',
+    onDarkBg: 'bg-amber-400/20',
+    onDarkText: 'text-amber-100',
+    onDarkBorder: 'border-amber-300/40',
+  };
+}
+
+export function getPlayersForTrainingSession(
+  activePlayers: Player[],
+  session: Pick<TrainingSession, 'id' | 'teamId' | 'playerCategory' | 'playerCategoryId'> | null | undefined,
+  attendanceRecords: Array<Pick<AttendanceRecord, 'sessionId' | 'playerId'>> = [],
+  options?: { includeAllForAdmin?: boolean }
+): {
+  matchedPlayers: Player[];
+  uncategorizedPlayers: Player[];
+  resolvedCategory: ReturnType<typeof resolveSessionCategory>;
+  extraRecordedCount: number;
+} {
+  if (!session) {
+    return {
+      matchedPlayers: [],
+      uncategorizedPlayers: [],
+      resolvedCategory: null,
+      extraRecordedCount: 0,
+    };
+  }
+
+  // Deduplicate input players by ID to guarantee zero duplicate rows
+  const byId = new Map<string, Player>();
+  for (const p of activePlayers) {
+    if (p && p.id && !byId.has(p.id)) {
+      byId.set(p.id, p);
+    }
+  }
+  const uniquePlayers = Array.from(byId.values());
+
+  const attendingIds = new Set(
+    attendanceRecords
+      .filter((a) => a && a.sessionId === session.id && a.playerId)
+      .map((a) => a.playerId)
+  );
+
+  const resolvedCategory = resolveSessionCategory(session);
+  const uncategorizedPlayers = uniquePlayers.filter(
+    (p) => getExplicitPlayerCategory(p) === null
+  );
+
+  if (options?.includeAllForAdmin) {
+    return {
+      matchedPlayers: uniquePlayers,
+      uncategorizedPlayers,
+      resolvedCategory,
+      extraRecordedCount: 0,
+    };
+  }
+
+  // Category-integrated session (PRO / RISING / JUNIOR / BEGINNER)
+  if (resolvedCategory && resolvedCategory.category !== 'ALL') {
+    const matchedByCategory = uniquePlayers.filter(
+      (p) => getExplicitPlayerCategory(p) === resolvedCategory.category
+    );
+    const matchedIds = new Set(matchedByCategory.map((p) => p.id));
+    // Preserve historical attendance records even if player category changed later
+    const extraHistorical = uniquePlayers.filter(
+      (p) => attendingIds.has(p.id) && !matchedIds.has(p.id)
+    );
+    return {
+      matchedPlayers: [...matchedByCategory, ...extraHistorical],
+      uncategorizedPlayers,
+      resolvedCategory,
+      extraRecordedCount: extraHistorical.length,
+    };
+  }
+
+  // Academy-wide session ('ALL')
+  if (resolvedCategory && resolvedCategory.category === 'ALL') {
+    return {
+      matchedPlayers: uniquePlayers,
+      uncategorizedPlayers,
+      resolvedCategory,
+      extraRecordedCount: 0,
+    };
+  }
+
+  // Legacy session without category field: preserve original teamId matching
+  if (!session.teamId || session.teamId === 'all') {
+    return {
+      matchedPlayers: uniquePlayers,
+      uncategorizedPlayers,
+      resolvedCategory: null,
+      extraRecordedCount: 0,
+    };
+  }
+  const matchedByTeam = uniquePlayers.filter((p) => p.teamId === session.teamId);
+  const matchedIds = new Set(matchedByTeam.map((p) => p.id));
+  const extraHistorical = uniquePlayers.filter(
+    (p) => attendingIds.has(p.id) && !matchedIds.has(p.id)
+  );
+  return {
+    matchedPlayers: [...matchedByTeam, ...extraHistorical],
+    uncategorizedPlayers,
+    resolvedCategory: null,
+    extraRecordedCount: extraHistorical.length,
+  };
+}
+
+/**
+ * Resolves the historical category label for an attendance record.
+ * Always honors the saved snapshot (`playerCategory` / `playerCategoryId`) on the record first
+ * so changing a player's category later never mutates past attendance history.
+ */
+export function resolveAttendanceRecordCategory(
+  record: Pick<AttendanceRecord, 'playerCategory' | 'playerCategoryId'> | null | undefined,
+  player?: Pick<Player, 'playerCategory'> | null
+): PlayerCategory | null {
+  if (record) {
+    const fromId = getCategoryFromId(record.playerCategoryId);
+    if (fromId && fromId !== 'ALL') return fromId;
+    if (isValidPlayerCategory(record.playerCategory)) return record.playerCategory;
+  }
+  return getExplicitPlayerCategory(player);
+}
+

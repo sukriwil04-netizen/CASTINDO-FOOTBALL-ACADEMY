@@ -569,7 +569,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       actualMinutes: number;
       notes?: string;
     }>
-  ) => withSave(() => firestoreDb.batchSaveAttendance(sessionId, records, database.players));
+  ) => {
+    const sess = database.trainingSessions.find((s) => s.id === sessionId) || null;
+    const existingForSession = (database.attendanceRecords || []).filter(
+      (a) => a && a.sessionId === sessionId
+    );
+    return withSave(() =>
+      firestoreDb.batchSaveAttendance(
+        sessionId,
+        records,
+        database.players,
+        sess,
+        existingForSession
+      )
+    );
+  };
 
   const saveTrainingLoadBatch = (
     sessionId: string,

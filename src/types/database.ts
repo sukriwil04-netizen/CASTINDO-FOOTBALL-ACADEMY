@@ -37,6 +37,12 @@ export type DominantFoot = 'Kanan' | 'Kiri' | 'Keduanya';
 
 export type PlayerCategory = 'PRO' | 'RISING' | 'JUNIOR' | 'BEGINNER';
 
+export type PlayerCategoryId = 'CAT-PRO' | 'CAT-RISING' | 'CAT-JUNIOR' | 'CAT-BEGINNER';
+
+export type TrainingSessionCategory = 'ALL' | PlayerCategory;
+
+export type TrainingSessionCategoryId = 'ALL' | PlayerCategoryId;
+
 export type PlayerStatus = 'active' | 'archived';
 
 export interface Player {
@@ -96,6 +102,8 @@ export interface TrainingSession {
   date: string; // 'YYYY-MM-DD'
   time: string; // '16:00 - 17:30'
   teamId: string;
+  playerCategory?: TrainingSessionCategory;
+  playerCategoryId?: TrainingSessionCategoryId;
   coachName: string;
   focus: TrainingFocus;
   objective: string;
@@ -117,6 +125,10 @@ export interface AttendanceRecord {
   sessionId: string;
   playerId: string;
   teamId?: string;
+  playerCategory?: PlayerCategory;
+  playerCategoryId?: PlayerCategoryId;
+  sessionCategory?: TrainingSessionCategory;
+  sessionCategoryId?: TrainingSessionCategoryId;
   parentId?: string;
   guardianIds?: string[];
   status: AttendanceStatus;

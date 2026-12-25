@@ -1,9 +1,21 @@
 import React, { useState } from 'react';
 import { X, ClipboardList, Calendar, Clock, Save, Shield } from 'lucide-react';
-import { SessionStatus, TrainingFocus, TrainingSession } from '../../types/database.ts';
+import {
+  SessionStatus,
+  TrainingFocus,
+  TrainingSession,
+  TrainingSessionCategory,
+} from '../../types/database.ts';
 import { useData } from '../../context/DataContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { getWibNowParts, normalizeDateIso } from '../../utils/academyAnalytics.ts';
+import {
+  PLAYER_CATEGORIES,
+  PLAYER_CATEGORY_META,
+  getExplicitPlayerCategory,
+  getSessionCategoryId,
+  resolveSessionCategory,
+} from '../../utils/playerCategories.ts';
 
 interface SessionFormModalProps {
   sessionToEdit?: TrainingSession | null;
@@ -44,29 +56,29 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { teams, selectedTeamId, createSession, updateSession } = useData();
+  const { teams, activePlayers, selectedTeamId, createSession, updateSession } = useData();
   const { currentUser, isAdmin, isCoach, logout } = useAuth();
 
   const coachAssignedTeamId =
     !isAdmin && isCoach && currentUser?.assignedTeamId && currentUser.assignedTeamId !== 'all'
       ? currentUser.assignedTeamId
       : null;
-  const availableTeams = React.useMemo(() => {
-    if (!coachAssignedTeamId) return teams;
-    const filtered = teams.filter((t) => t.id === coachAssignedTeamId);
-    return filtered.length > 0 ? filtered : teams;
-  }, [teams, coachAssignedTeamId]);
 
   const isEditing = Boolean(sessionToEdit);
 
   const defaultTeamId =
     coachAssignedTeamId || (selectedTeamId && selectedTeamId !== 'all' ? selectedTeamId : 'all');
 
+  const initialResolvedCategory = resolveSessionCategory(sessionToEdit);
+
   const [date, setDate] = useState(
     normalizeDateIso(sessionToEdit?.date) || getWibNowParts().dateIso
   );
   const [time, setTime] = useState(sessionToEdit?.time || '16:00 - 17:15');
   const [teamId, setTeamId] = useState(sessionToEdit?.teamId || defaultTeamId);
+  const [sessionCategory, setSessionCategory] = useState<TrainingSessionCategory>(
+    initialResolvedCategory?.category || 'ALL'
+  );
   const [coachName, setCoachName] = useState(
     sessionToEdit?.coachName || currentUser?.name || 'Coach Wildan'
   );
@@ -106,9 +118,11 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
     if (isOpen) {
       const todayStr = getWibNowParts().dateIso;
       if (sessionToEdit) {
+        const resolved = resolveSessionCategory(sessionToEdit);
         setDate(normalizeDateIso(sessionToEdit.date) || todayStr);
         setTime(sessionToEdit.time || '16:00 - 17:15');
         setTeamId(coachAssignedTeamId || sessionToEdit.teamId || defaultTeamId);
+        setSessionCategory(resolved?.category || 'ALL');
         setCoachName(sessionToEdit.coachName || currentUser?.name || 'Coach CFA');
         setFocus(sessionToEdit.focus || 'Dribbling');
         setObjective(sessionToEdit.objective || DEFAULT_OBJECTIVES[sessionToEdit.focus || 'Dribbling']);
@@ -123,6 +137,7 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
         setDate(todayStr);
         setTime('16:00 - 17:15');
         setTeamId(defaultTeamId);
+        setSessionCategory('ALL');
         setCoachName(currentUser?.name || 'Coach CFA');
         setFocus('Dribbling');
         setObjective(DEFAULT_OBJECTIVES['Dribbling']);
@@ -137,6 +152,22 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
       setError(null);
     }
   }, [isOpen, sessionToEdit, currentUser, coachAssignedTeamId, defaultTeamId]);
+
+  const categoryPlayerCount = React.useMemo(() => {
+    if (sessionCategory === 'ALL') return activePlayers.length;
+    return activePlayers.filter((p) => getExplicitPlayerCategory(p) === sessionCategory).length;
+  }, [activePlayers, sessionCategory]);
+
+  const uncategorizedCount = React.useMemo(
+    () => activePlayers.filter((p) => getExplicitPlayerCategory(p) === null).length,
+    [activePlayers]
+  );
+
+  const legacyTeamLabel = React.useMemo(() => {
+    if (!sessionToEdit || resolveSessionCategory(sessionToEdit)) return null;
+    if (!sessionToEdit.teamId || sessionToEdit.teamId === 'all') return 'Semua Kelompok Tim';
+    return teams.find((t) => t.id === sessionToEdit.teamId)?.name || sessionToEdit.teamId;
+  }, [sessionToEdit, teams]);
 
   if (!isOpen) return null;
 
@@ -182,10 +213,16 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
     setError(null);
 
     try {
+      const resolvedTeamId =
+        coachAssignedTeamId ||
+        (isEditing && sessionToEdit?.teamId ? sessionToEdit.teamId : 'all');
+
       const payload: Partial<TrainingSession> = {
         date: normalizeDateIso(date) || getWibNowParts().dateIso,
         time: time.trim() || '16:00 - 17:15',
-        teamId: coachAssignedTeamId || teamId || 'all',
+        teamId: resolvedTeamId,
+        playerCategory: sessionCategory,
+        playerCategoryId: getSessionCategoryId(sessionCategory),
         coachName: finalCoach,
         focus,
         objective: finalObjective,
@@ -308,24 +345,44 @@ export const SessionFormModal: React.FC<SessionFormModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-gray-700 mb-1">Kelompok Tim</label>
+              <label className="block font-semibold text-gray-700 mb-1">
+                Kategori Kelompok Pemain *
+              </label>
               <select
-                value={coachAssignedTeamId || teamId}
-                onChange={(e) => setTeamId(e.target.value)}
-                disabled={Boolean(coachAssignedTeamId)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold disabled:bg-gray-100 disabled:cursor-not-allowed"
+                aria-label="Kategori Kelompok Pemain"
+                value={sessionCategory}
+                onChange={(e) => setSessionCategory(e.target.value as TrainingSessionCategory)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1D4E89] focus:outline-hidden font-semibold bg-white"
               >
-                {!coachAssignedTeamId && (
-                  <option value="all">Semua Kelompok Tim (Seluruh Akademi)</option>
-                )}
-                {availableTeams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                <option value="ALL">Semua Kelompok (Seluruh Akademi)</option>
+                {PLAYER_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat} (Kelahiran {PLAYER_CATEGORY_META[cat].birthYearLabel})
                   </option>
                 ))}
               </select>
+              <p className="text-[10px] text-[#475D78] mt-1 leading-snug">
+                {sessionCategory === 'ALL'
+                  ? `Menampilkan seluruh ${categoryPlayerCount} atlet aktif saat presensi.`
+                  : `${categoryPlayerCount} atlet terdaftar di kategori ${sessionCategory} (ID: ${getSessionCategoryId(sessionCategory)}).`}
+              </p>
             </div>
           </div>
+
+          {(legacyTeamLabel || (sessionCategory !== 'ALL' && uncategorizedCount > 0)) && (
+            <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] space-y-0.5">
+              {legacyTeamLabel && (
+                <p>
+                  Jadwal lama sebelumnya menggunakan tim <strong>{legacyTeamLabel}</strong>. Memilih kategori akan menghubungkan presensi secara otomatis tanpa menghapus riwayat lama.
+                </p>
+              )}
+              {sessionCategory !== 'ALL' && uncategorizedCount > 0 && (
+                <p>
+                  Catatan: terdapat <strong>{uncategorizedCount} atlet aktif</strong> yang belum memiliki kategori di profil pemain sehingga tidak dimasukkan otomatis ke {sessionCategory}.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

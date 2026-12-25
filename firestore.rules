@@ -409,7 +409,8 @@ service cloud.firestore {
     function isValidTrainingSession(data) {
       return data.keys().hasAll(['id', 'date', 'teamId', 'focus', 'status', 'createdAt']) &&
         data.keys().hasOnly([
-          'id', 'date', 'time', 'teamId', 'coachName', 'focus', 'objective',
+          'id', 'date', 'time', 'teamId', 'playerCategory', 'playerCategoryId',
+          'coachName', 'focus', 'objective',
           'drillDescription', 'plannedDurationMinutes', 'actualDurationMinutes',
           'equipment', 'location', 'evaluationNotes', 'status', 'createdAt'
         ]) &&
@@ -417,6 +418,8 @@ service cloud.firestore {
         isNonEmptyString(data.date, 32) &&
         isOptionalString(data, 'time', 40) &&
         isNonEmptyString(data.teamId, 64) &&
+        (!('playerCategory' in data) || data.playerCategory in ['ALL', 'PRO', 'RISING', 'JUNIOR', 'BEGINNER']) &&
+        (!('playerCategoryId' in data) || data.playerCategoryId in ['ALL', 'CAT-PRO', 'CAT-RISING', 'CAT-JUNIOR', 'CAT-BEGINNER']) &&
         isOptionalString(data, 'coachName', 120) &&
         isNonEmptyString(data.focus, 120) &&
         isOptionalString(data, 'objective', 400) &&
@@ -432,11 +435,19 @@ service cloud.firestore {
 
     function isValidAttendance(data) {
       return data.keys().hasAll(['id', 'sessionId', 'playerId', 'status', 'actualMinutes', 'recordedAt']) &&
-        data.keys().hasOnly(['id', 'sessionId', 'playerId', 'teamId', 'parentId', 'guardianIds', 'status', 'actualMinutes', 'notes', 'recordedAt']) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'playerId', 'teamId',
+          'playerCategory', 'playerCategoryId', 'sessionCategory', 'sessionCategoryId',
+          'parentId', 'guardianIds', 'status', 'actualMinutes', 'notes', 'recordedAt'
+        ]) &&
         isValidId(data.id) &&
         isNonEmptyString(data.sessionId, 128) &&
         isNonEmptyString(data.playerId, 128) &&
         isOptionalString(data, 'teamId', 64) &&
+        (!('playerCategory' in data) || data.playerCategory in ['PRO', 'RISING', 'JUNIOR', 'BEGINNER']) &&
+        (!('playerCategoryId' in data) || data.playerCategoryId in ['CAT-PRO', 'CAT-RISING', 'CAT-JUNIOR', 'CAT-BEGINNER']) &&
+        (!('sessionCategory' in data) || data.sessionCategory in ['ALL', 'PRO', 'RISING', 'JUNIOR', 'BEGINNER']) &&
+        (!('sessionCategoryId' in data) || data.sessionCategoryId in ['ALL', 'CAT-PRO', 'CAT-RISING', 'CAT-JUNIOR', 'CAT-BEGINNER']) &&
         isOptionalString(data, 'parentId', 128) &&
         isValidGuardianIds(data) &&
         data.status in ['present', 'late', 'excused', 'sick', 'absent'] &&
